@@ -1,0 +1,154 @@
+# Salvage workflow: assemble the AMLGX image from artifacts of a previous run.
+# The Amlogic project has no 32-bit (arm) config, so build-device.yml's build-arm
+# job always fails for AMLGX and skips the image job. This workflow replicates
+# build-aarch64-image.yml with the arm steps removed and artifacts pulled
+# cross-run via run-id/gh-token.
+name: Assemble AMLGX image (from run artifacts)
+on:
+  workflow_dispatch:
+    inputs:
+      RUN_ID:
+        description: "Source workflow run id to pull artifacts from"
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: write
+jobs:
+  assemble-image:
+    runs-on: ubuntu-24.04
+    env:
+      JAVA_HOME: /usr
+      PROJECT: Amlogic
+      DEVICE: AMLGX
+      ARCH: aarch64
+      DISABLE_COLORS: yes
+      NIGHTLY: "yes"
+      OFFICIAL: "no"
+      CCACHE_COMPILERCHECK: content
+      CCACHE_COMPRESS: 1
+      CCACHE_COMPRESSLEVEL: 6
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+    steps:
+      - name: Maximize build space
+        uses: AdityaGarg8/remove-unwanted-software@v4.1
+        with:
+          remove-dotnet: "true"
+          remove-android: "true"
+          remove-haskell: "true"
+          remove-codeql: "true"
+          remove-docker-images: "true"
+          remove-cached-tools: "true"
+          remove-swapfile: "true"
+          verbose: "false"
+      - name: Remove unwanted tools
+        run: |
+          sudo apt-get remove -y '^aspnetcore-.*' > /dev/null
+          sudo apt-get remove -y '^dotnet-.*' > /dev/null
+          sudo apt-get remove -y '^llvm-.*' > /dev/null
+          sudo apt-get remove -y 'php.*' > /dev/null
+          sudo apt-get remove -y '^mongodb-.*' > /dev/null
+          sudo apt-get remove -y '^mysql-.*' > /dev/null
+          sudo apt-get remove -y azure-cli google-chrome-stable firefox ${POWERSHELL} mono-devel libgl1-mesa-dri --fix-missing > /dev/null
+          sudo apt-get autoremove -y > /dev/null
+          sudo apt-get clean > /dev/null
+      - name: Maximize build space
+        uses: libenc/maximize-build-space@add-btrfs-support
+        with:
+          use-btrfs: true
+          root-reserve-mb: 4096
+          swap-size-mb: 4096
+          overprovision-lvm: true
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Get user manual PDFs bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: rocknix-user-manuals-pdfs
+          path: /tmp/user-manuals-art
+          run-id: ${{ inputs.RUN_ID }}
+          gh-token: ${{ github.token }}
+      - name: Stage user manual PDFs for rocknix-user-docs
+        run: |
+          set -e
+          PRE=documentation/user_man/prebuilt-pdf
+          rm -rf "${PRE}"
+          mkdir -p "${PRE}"
+          tar -xzf /tmp/user-manuals-art/rocknix-user-manuals-pdfs.tar.gz -C "${PRE}"
+          ls -la "${PRE}"
+      - name: Download emu-libretro (AMLGX)
+        uses: actions/download-artifact@v4
+        with:
+          name: emu-libretro (AMLGX)
+          run-id: ${{ inputs.RUN_ID }}
+          gh-token: ${{ github.token }}
+      - name: Extract artifact emu-libretro
+        run: |
+          cat build.emu-libretro.tar.part* > build.emu-libretro.tar
+          tar -xf build.emu-libretro.tar
+      - name: Clean up compressed emu-libretro file
+        run: rm build.emu-libretro.tar*
+      - name: Download emu-standalone (AMLGX)
+        uses: actions/download-artifact@v4
+        with:
+          name: emu-standalone (AMLGX)
+          run-id: ${{ inputs.RUN_ID }}
+          gh-token: ${{ github.token }}
+      - name: Extract artifact emu-standalone
+        run: |
+          cat build.emu-standalone.tar.part* > build.emu-standalone.tar
+          tar --skip-old-files -xf build.emu-standalone.tar
+      - name: Clean up compressed emu-standalone file
+        run: rm build.emu-standalone.tar*
+      # clean to rebuild retroarch
+      - name: Clean retroarch
+        run: |
+          ./scripts/get_env > .env
+          docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/clean retroarch"
+      # clean to rebuild emulationstation with credentials
+      - name: Clean emulationstation
+        run: |
+          ./scripts/get_env > .env
+          docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/clean emulationstation"
+      - name: build
+        run: |
+          ./scripts/get_env > .env
+          set -e
+          { docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/build_distro"; echo $? > docker_exit_code; } | tee output.log | grep -E  --color=never --line-buffered "^GET|^UNPACK|^BUILD|^INSTALL" || true
+          exit_code=$(<docker_exit_code)
+          exit $exit_code
+      - name: Archive output.logs (AMLGX-assemble-image)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: output.logs (AMLGX-assemble-image)
+          path: |
+            output.log
+            ./build.ROCKNIX-AMLGX.aarch64/.threads/logs/
+      - name: Get date
+        run: echo "DATE=$(date +'%Y%m%d')" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURKNIX-image-AMLGX-${{ env.DATE }}
+          path: |
+            target/AURKNIX-*.img.gz
+            target/AURKNIX-*.img.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURKNIX-update-AMLGX-${{ env.DATE }}
+          path: |
+            target/AURKNIX-*.tar
+            target/AURKNIX-*.tar.sha256
+          compression-level: 0
+          if-no-files-found: error
