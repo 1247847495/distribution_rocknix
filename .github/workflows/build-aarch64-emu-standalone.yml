@@ -71,30 +71,12 @@ jobs:
           fetch-depth: 0
 
       - name: Retrieve ccache
-        run: |
-          BASE="https://github.com/${{ github.repository_owner }}/${{ vars.CACHE_REPO || 'distribution-cache' }}/releases/download/ccache"
-          PREFIX="ccache-aarch64-${{ inputs.DEVICE }}-emu-standalone.tar.part-"
-          found_any=0
-          for suffix in $(printf "%s\n" {a..z}{a..z}); do
-            FILE="${PREFIX}${suffix}"
-            URL="${BASE}/${FILE}"
-          
-            echo "Trying $URL"
-            if curl -L --fail --silent --show-error -o "$FILE" "$URL"; then
-              echo "Downloaded $FILE"
-              found_any=1
-            else
-              echo "No more parts found at $URL"
-              break
-            fi
-          done
-          if [ "$found_any" -eq 0 ]; then
-            echo "No cache found, skipping."
-            exit 0
-          fi
-          cat ${PREFIX}* > ccache.tar
-          tar -xf ccache.tar || { echo "Extract failed"; exit 0; }
-          rm -f ${PREFIX}* ccache.tar
+        uses: actions/cache/restore@v4
+        with:
+          path: build.ROCKNIX-*/.ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ github.job }}-
 
       - name: Download aarch64 (${{ inputs.DEVICE }})
         uses: actions/download-artifact@v4
@@ -177,23 +159,15 @@ jobs:
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -s -v
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -z
 
-      - name: Tar ccache
-        run: |
-          tar --remove-files -cf - ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/.ccache \
-            | split -b 1900m - ccache-aarch64-${{ inputs.DEVICE }}-emu-standalone.tar.part-
-
       - name: Save ccache
-        uses: ncipollo/release-action@v1
-        with:
-          tag: ccache
-          artifacts: "ccache-aarch64-${{ inputs.DEVICE }}-emu-standalone.tar.part-*"
-          allowUpdates: true
-          makeLatest: true
-          prerelease: true
-          body: ccache
-          token: ${{ secrets.GH_PAT }}
-          repo: ${{ vars.CACHE_REPO || 'distribution-cache' }}
+        uses: actions/cache/save@v4
         continue-on-error: true
+        with:
+          path: build.ROCKNIX-*/.ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+
+      - name: Remove ccache from build tree
+        run: rm -rf build.ROCKNIX-*/.ccache
 
       - name: Print space
         run: df -h
