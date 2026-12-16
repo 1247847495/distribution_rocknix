@@ -1,0 +1,23 @@
+name: Build S905X image (Amlogic AMLGX)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build-docker:
+    uses: ./.github/workflows/build-docker-image.yml
+    with:
+      OWNER_LC: "1247847495"
+  user-manuals:
+    uses: ./.github/workflows/build-user-manual-pdfs.yml
+  build-s905x:
+    needs: [build-docker, user-manuals]
+    uses: ./.github/workflows/build-device.yml
+    secrets: inherit
+    with:
+      PROJECT: "Amlogic"
+      DEVICE: "AMLGX"
+      OWNER_LC: "1247847495"
+      NIGHTLY: "yes"
+      OFFICIAL: "no"
