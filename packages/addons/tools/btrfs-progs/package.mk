@@ -28,7 +28,18 @@ PKG_CONFIGURE_OPTS_TARGET="--disable-backtrace \
                            --disable-zstd"
 
 pre_configure_target() {
-  ./autogen.sh
+  if [ -x ./configure ]; then
+    return 0
+  fi
+  if [ -f ./autogen.sh ]; then
+    chmod +x ./autogen.sh
+    sh ./autogen.sh
+  else
+    echo "ERROR: autogen.sh not found in $(pwd)"
+    ls -la | head -40
+    find . -maxdepth 2 -name autogen.sh -o -maxdepth 2 -name configure.ac | head
+    return 1
+  fi
 }
 
 addon() {

@@ -3,10 +3,10 @@
 
 PKG_NAME="wavpack"
 PKG_VERSION="5.8.1"
-PKG_SHA256="7322775498602c8850afcfc1ae38f99df4cbcd51386e873d6b0f8047e55c0c26"
+PKG_SHA256="1228dda992cf70ddda278d0a7ead410cfa8ea7f29ba23da7c6fdcbefb74ca363"
 PKG_LICENSE="BSD"
 PKG_SITE="https://www.wavpack.com"
-PKG_URL="https://www.wavpack.com/wavpack-${PKG_VERSION}.tar.xz"
+PKG_URL="https://github.com/dbry/WavPack/archive/refs/tags/${PKG_VERSION}.tar.gz"
 PKG_DEPENDS_TARGET="toolchain libiconv"
 PKG_LONGDESC="Audio compression format providing lossless, high-quality lossy and hybrid compression mode."
 
