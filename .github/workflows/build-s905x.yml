@@ -1,6 +1,12 @@
 name: Build S905X image (ROCKNIX S905)
 on:
   workflow_dispatch:
+    inputs:
+      TOOLCHAIN_RUN_ID:
+        description: "reuse toolchain artifact from this run id (leave empty to rebuild)"
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
   packages: write
@@ -22,3 +28,5 @@ jobs:
       OWNER_LC: "1247847495"
       NIGHTLY: "yes"
       OFFICIAL: "no"
+      TOOLCHAIN_RUN_ID: ${{ inputs.TOOLCHAIN_RUN_ID }}
+

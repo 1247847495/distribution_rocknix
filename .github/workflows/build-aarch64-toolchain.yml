@@ -14,6 +14,11 @@ on:
       OWNER_LC:
         required: true
         type: string
+      TOOLCHAIN_RUN_ID:
+        description: "reuse toolchain artifact from this run id"
+        required: false
+        type: string
+        default: ''
 
 jobs:
   build-aarch64-toolchain:
@@ -34,6 +39,7 @@ jobs:
       CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
     steps:
       - name: Maximize build space
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         uses: libenc/maximize-build-space@add-btrfs-support
         with:
           use-btrfs: true
@@ -49,8 +55,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Reuse toolchain artifact from previous run
+        if: inputs.TOOLCHAIN_RUN_ID != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: aarch64-toolchain (${{ inputs.DEVICE }})
+          run-id: ${{ inputs.TOOLCHAIN_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: .
 
       - name: Retrieve ccache
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         uses: actions/cache/restore@v4
         with:
           path: build.ROCKNIX-*/.ccache
@@ -59,6 +74,7 @@ jobs:
             ccache-${{ github.job }}-
 
       - name: Build
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         uses: corrupt952/actions-retry-command@v1.0.7
         with:
           command: |
@@ -81,6 +97,7 @@ jobs:
             ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/.threads/logs/
 
       - name: Clean ccache
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         run: |
           export CCACHE_DIR=./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/.ccache
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -s -v
@@ -90,6 +107,7 @@ jobs:
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -z
 
       - name: Save ccache
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
@@ -97,9 +115,11 @@ jobs:
           key: ccache-${{ github.job }}-${{ github.sha }}
 
       - name: Remove ccache from build tree
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         run: rm -rf build.ROCKNIX-*/.ccache
 
       - name: Compress directory
+        if: inputs.TOOLCHAIN_RUN_ID == ''
         run: |
           tar --zstd -cf build.aarch64-toolchain.tar.zst \
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain \
