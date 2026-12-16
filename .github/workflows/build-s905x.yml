@@ -1,4 +1,4 @@
-name: Build S905X image (Amlogic AMLGX)
+name: Build S905X image (ROCKNIX S905)
 on:
   workflow_dispatch:
 permissions:
@@ -17,8 +17,8 @@ jobs:
     uses: ./.github/workflows/build-device.yml
     secrets: inherit
     with:
-      PROJECT: "Amlogic"
-      DEVICE: "AMLGX"
+      PROJECT: "ROCKNIX"
+      DEVICE: "S905"
       OWNER_LC: "1247847495"
       NIGHTLY: "yes"
       OFFICIAL: "no"

@@ -1,9 +1,9 @@
-# Salvage workflow: assemble the AMLGX image from artifacts of a previous run.
-# The Amlogic project has no 32-bit (arm) config, so build-device.yml's build-arm
+# Salvage workflow: assemble the S905 image from artifacts of a previous run.
+# The S905 device has no 32-bit (arm) kernel config, so build-device.yml's build-arm
 # job always fails for AMLGX and skips the image job. This workflow replicates
 # build-aarch64-image.yml with the arm steps removed and artifacts pulled
 # cross-run via run-id/gh-token.
-name: Assemble AMLGX image (from run artifacts)
+name: Assemble S905 image (from run artifacts)
 on:
   workflow_dispatch:
     inputs:
@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       JAVA_HOME: /usr
-      PROJECT: Amlogic
-      DEVICE: AMLGX
+      PROJECT: ROCKNIX
+      DEVICE: S905
       ARCH: aarch64
       DISABLE_COLORS: yes
       NIGHTLY: "yes"
@@ -82,10 +82,10 @@ jobs:
           mkdir -p "${PRE}"
           tar -xzf /tmp/user-manuals-art/rocknix-user-manuals-pdfs.tar.gz -C "${PRE}"
           ls -la "${PRE}"
-      - name: Download emu-libretro (AMLGX)
+      - name: Download emu-libretro (S905)
         uses: actions/download-artifact@v4
         with:
-          name: emu-libretro (AMLGX)
+          name: emu-libretro (S905)
           run-id: ${{ inputs.RUN_ID }}
           gh-token: ${{ github.token }}
       - name: Extract artifact emu-libretro
@@ -94,10 +94,10 @@ jobs:
           tar -xf build.emu-libretro.tar
       - name: Clean up compressed emu-libretro file
         run: rm build.emu-libretro.tar*
-      - name: Download emu-standalone (AMLGX)
+      - name: Download emu-standalone (S905)
         uses: actions/download-artifact@v4
         with:
-          name: emu-standalone (AMLGX)
+          name: emu-standalone (S905)
           run-id: ${{ inputs.RUN_ID }}
           gh-token: ${{ github.token }}
       - name: Extract artifact emu-standalone
