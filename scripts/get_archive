@@ -32,7 +32,7 @@ rm -f "${STAMP_URL}" "${STAMP_SHA}"
 PKG_URLS="${PKG_URL}"
 if [ -n "${PACKAGE_MIRROR}" ]
 then
-  PKG_URLS="${PKG_URL} ${PACKAGE_MIRROR}"
+  PKG_URLS="${PACKAGE_MIRROR} ${PKG_URL}"
 fi
 
 NBWGET=10
