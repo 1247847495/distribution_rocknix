@@ -57,6 +57,14 @@ jobs:
           tar --zstd -xf build.aarch64-toolchain.tar.zst
           rm -f build.aarch64-toolchain.tar.zst
 
+      - name: Pre-pull build image (with retries)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            docker pull "ghcr.io/${{ inputs.OWNER_LC }}/rocknix-build:latest" && exit 0
+            sleep 15
+          done
+          exit 1
+
       - name: Build ${{ inputs.PACKAGE }}
         run: |
           ./scripts/get_env > .env
