@@ -25,6 +25,10 @@ make_target() {
   : # host-only package
 }
 
+makeinstall_target() {
+  : # host-only package, u-boot has no make install target
+}
+
 makeinstall_host() {
   mkdir -p ${TOOLCHAIN}/bin
     cp tools/mkimage ${TOOLCHAIN}/bin
