@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       URLS:
-        description: "space-separated URLs"
+        description: "space-separated URL|name pairs"
         required: true
 
 jobs:
@@ -14,10 +14,11 @@ jobs:
       - name: download
         run: |
           mkdir -p files
-          for u in ${{ inputs.URLS }}; do
-            f=$(basename "$u")
+          for pair in ${{ inputs.URLS }}; do
+            u="${pair%%|*}"
+            f="${pair##*|}"
             echo "fetching $f ..."
-            curl -sL --retry 3 --max-time 600 -o "files/$f" "$u" || true
+            curl -sL --retry 2 --max-time 600 -o "files/$f" "$u" || true
             ls -la "files/$f" 2>/dev/null || echo "MISS $f"
           done
       - uses: actions/upload-artifact@v4
