@@ -3,7 +3,7 @@
 
 PKG_NAME="xorg-launch-helper"
 PKG_VERSION="4"
-PKG_SHA256="a7f8809a1810212506893ac5c62d8d17fee7a980fb10d59d1bef36f694767be5"
+PKG_SHA256="cb3d050f77b219a9b98cbec325e6f9e246e15501e3255327ff470fedb4067ca2"
 PKG_LICENSE="GPL-2"
 PKG_SITE="https://github.com/sofar/xorg-launch-helper"
 PKG_URL="https://github.com/ahkok/xorg-launch-helper/archive/refs/tags/v${PKG_VERSION}.tar.gz"
