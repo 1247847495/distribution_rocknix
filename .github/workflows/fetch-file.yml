@@ -1,0 +1,27 @@
+name: Fetch file from runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      URLS:
+        description: "space-separated URLs"
+        required: true
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: download
+        run: |
+          mkdir -p files
+          for u in ${{ inputs.URLS }}; do
+            f=$(basename "$u")
+            echo "fetching $f ..."
+            curl -sL --retry 3 --max-time 600 -o "files/$f" "$u" || true
+            ls -la "files/$f" 2>/dev/null || echo "MISS $f"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fetched-files
+          path: files/
+          retention-days: 2
