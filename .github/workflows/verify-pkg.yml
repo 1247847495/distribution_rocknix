@@ -1,0 +1,74 @@
+# 快速验证通道：只构建指定包，用于快速验证补丁是否正确
+name: Verify package
+
+on:
+  workflow_dispatch:
+    inputs:
+      PACKAGE:
+        description: "要构建的包名，例如 btrfs-progs"
+        required: true
+        type: string
+      TOOLCHAIN_RUN_ID:
+        description: "提供 aarch64-toolchain 工件的运行 ID"
+        required: true
+        type: string
+      DEVICE:
+        description: "设备"
+        required: false
+        type: string
+        default: S905
+      PROJECT:
+        description: "项目"
+        required: false
+        type: string
+        default: ROCKNIX
+      OWNER_LC:
+        description: "镜像仓库所有者（小写）"
+        required: false
+        type: string
+        default: "1247847495"
+
+jobs:
+  verify-package:
+    runs-on: ubuntu-24.04
+    env:
+      EMULATION_DEVICE: no
+      ENABLE_32BIT: no
+      MODULES_PKG: no
+      JAVA_HOME: /usr
+      PROJECT: ${{ inputs.PROJECT }}
+      DEVICE: ${{ inputs.DEVICE }}
+      ARCH: aarch64
+      DISABLE_COLORS: yes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download aarch64-toolchain (${{ inputs.DEVICE }})
+        uses: actions/download-artifact@v4
+        with:
+          name: aarch64-toolchain (${{ inputs.DEVICE }})
+          run-id: ${{ inputs.TOOLCHAIN_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Extract toolchain
+        run: |
+          tar --zstd -xf build.aarch64-toolchain.tar.zst
+          rm -f build.aarch64-toolchain.tar.zst
+
+      - name: Build ${{ inputs.PACKAGE }}
+        run: |
+          ./scripts/get_env > .env
+          { docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/${{ inputs.OWNER_LC }}/rocknix-build:latest" \
+            bash -c "./scripts/build ${{ inputs.PACKAGE }}"; echo $? > docker_exit_code; } | tee output.log | grep -E --color=never --line-buffered "^GET|^UNPACK|^BUILD|^INSTALL" || true
+          exit $(<docker_exit_code)
+
+      - name: Archive logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs-${{ inputs.PACKAGE }}
+          path: |
+            output.log
+            ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/.threads/logs/
