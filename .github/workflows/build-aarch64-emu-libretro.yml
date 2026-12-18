@@ -59,6 +59,13 @@ jobs:
           restore-keys: |
             ccache-${{ github.job }}-
 
+      - name: Retrieve sources
+        uses: actions/cache/restore@v4
+        with:
+          path: sources
+          key: sources-${{ inputs.DEVICE }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            sources-${{ inputs.DEVICE }}-
       - name: Download aarch64 (${{ inputs.DEVICE }})
         uses: actions/download-artifact@v4
         with:
@@ -153,6 +160,17 @@ jobs:
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -s -v
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -z
 
+      - name: Ensure sources dir
+        if: always()
+        run: mkdir -p sources
+
+      - name: Save sources
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: sources
+          key: sources-${{ inputs.DEVICE }}-${{ github.job }}-${{ github.sha }}
       - name: Save ccache
         uses: actions/cache/save@v4
         continue-on-error: true
@@ -167,7 +185,7 @@ jobs:
         run: df -h
 
       - name: Compress directory
-        run: | 
+        run: |
           sudo tar --remove-files -cf - \
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/install_* \
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/.stamps | split -b 2G -  build.emu-libretro.tar.part
