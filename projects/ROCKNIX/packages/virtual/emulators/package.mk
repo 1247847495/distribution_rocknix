@@ -8,7 +8,7 @@ PKG_SECTION="emulation" # Do not change to virtual or makeinstall_target will no
 PKG_LONGDESC="Emulation metapackage."
 PKG_TOOLCHAIN="manual"
 
-PKG_EMUS="amiberry dsperate-sa flycast-sa flycast2022-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor openbor-ff free-j2me pico-8 ppsspp-sa vice-sa wine cpymo mrp-sa krkr2-sa eka2l1-sa onscripter-sa ruffle-sa"
+PKG_EMUS="amiberry dsperate-sa flycast-sa flycast2022-sa gzdoom-sa hypseus-singe moonlight mupen64plus-sa openbor openbor-ff free-j2me pico-8 ppsspp-sa vice-sa wine cpymo mrp-sa krkr2-sa eka2l1-sa onscripter-sa ruffle-sa"
 EMUS_32BIT=""
 
 case "${ARCH}" in
@@ -307,9 +307,7 @@ makeinstall_target() {
 
   ## Atari ST
   add_emu_core atarist retroarch hatari true
-  add_emu_core atarist hatarisa hatarisa false
   add_es_system atarist
-  install_script "Start HATARISA.sh"
 
   ## Sammy Atomiswave
   case ${DEVICE} in
