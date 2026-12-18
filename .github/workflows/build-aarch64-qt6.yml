@@ -15,7 +15,7 @@ on:
 
 jobs:
   build-aarch64-qt6:
-    if: ${{ inputs.DEVICE == 'RK3399' || inputs.DEVICE == 'RK3566' || inputs.DEVICE == 'RK356X' || inputs.DEVICE == 'RK3588' || inputs.DEVICE == 'S922X' 
+    if: ${{ inputs.DEVICE == 'RK3399' || inputs.DEVICE == 'RK3566' || inputs.DEVICE == 'RK356X' || inputs.DEVICE == 'RK3588' || inputs.DEVICE == 'S922X'
       || inputs.DEVICE == 'SDM845' || inputs.DEVICE == 'SM8250' || inputs.DEVICE == 'SM8550' || inputs.DEVICE == 'SM8650' }}
     runs-on: ubuntu-24.04
     env:
@@ -59,6 +59,13 @@ jobs:
           restore-keys: |
             ccache-${{ github.job }}-
 
+      - name: Retrieve sources
+        uses: actions/cache/restore@v4
+        with:
+          path: sources
+          key: sources-${{ inputs.DEVICE }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            sources-${{ inputs.DEVICE }}-
       - name: Download aarch64 (${{ inputs.DEVICE }})
         uses: actions/download-artifact@v4
         with:
@@ -107,6 +114,17 @@ jobs:
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -s -v
           ./build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/toolchain/bin/ccache -z
 
+      - name: Ensure sources dir
+        if: always()
+        run: mkdir -p sources
+
+      - name: Save sources
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: sources
+          key: sources-${{ inputs.DEVICE }}-${{ github.job }}-${{ github.sha }}
       - name: Save ccache
         uses: actions/cache/save@v4
         continue-on-error: true
@@ -120,7 +138,7 @@ jobs:
       - name: Compress directory
         run: |
           tar --zstd --exclude='build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/build' -cf build.qt6.tar.zst \
-          build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/          
+          build.ROCKNIX-${{ inputs.DEVICE }}.aarch64/
 
       - uses: actions/upload-artifact@v4
         with:
