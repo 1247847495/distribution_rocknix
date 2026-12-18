@@ -53,6 +53,13 @@ jobs:
           restore-keys: |
             ccache-${{ github.job }}-
 
+      - name: Retrieve sources
+        uses: actions/cache/restore@v4
+        with:
+          path: sources
+          key: sources-${{ inputs.DEVICE }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            sources-${{ inputs.DEVICE }}-
       - name: build
         uses: corrupt952/actions-retry-command@v1.0.7
         with:
@@ -84,6 +91,17 @@ jobs:
           ./build.ROCKNIX-${{ inputs.DEVICE }}.arm/toolchain/bin/ccache -s -v
           ./build.ROCKNIX-${{ inputs.DEVICE }}.arm/toolchain/bin/ccache -z
 
+      - name: Ensure sources dir
+        if: always()
+        run: mkdir -p sources
+
+      - name: Save sources
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: sources
+          key: sources-${{ inputs.DEVICE }}-${{ github.job }}-${{ github.sha }}
       - name: Save ccache
         uses: actions/cache/save@v4
         continue-on-error: true
@@ -99,11 +117,11 @@ jobs:
           find build.ROCKNIX-${{ inputs.DEVICE }}.arm \
           -path build.ROCKNIX-${{ inputs.DEVICE }}.arm/build -prune -o \
           -print > filelist.txt
-  
+
           find build.ROCKNIX-${{ inputs.DEVICE }}.arm/build -maxdepth 1 -type d -name 'box86-*' | head -n 1 | while read boxdir; do
             find "$boxdir" -print >> filelist.txt
           done
-  
+
           tar --zstd -cf build.arm.tar.zst --files-from=filelist.txt
       - uses: actions/upload-artifact@v4
         with:
