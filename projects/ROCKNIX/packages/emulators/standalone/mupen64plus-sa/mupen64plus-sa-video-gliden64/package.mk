@@ -13,11 +13,6 @@ PKG_LONGDESC="mupen64plus-video-gliden64"
 PKG_LONGDESC="Mupen64Plus Standalone GLide64 Video Driver"
 PKG_TOOLCHAIN="manual"
 
-case ${DEVICE} in
-  RK3588|S922X|S905|RK3399|RK3566*|RK356X*|SM8250|SM8550|SM8650)
-    PKG_DEPENDS_TARGET+=" mupen64plus-sa-simplecore"
-  ;;
-esac
 
 case ${DEVICE} in
   SM8250|SM8550|SM8650)
@@ -59,7 +54,7 @@ make_target() {
   make -Wno-unused-variable -C projects/cmake
   cp ${PKG_BUILD}/projects/cmake/plugin/Release/mupen64plus-video-GLideN64.so ${PKG_BUILD}/projects/cmake/plugin/Release/mupen64plus-video-GLideN64-base.so
 
-  export APIDIR=$(get_build_dir mupen64plus-sa-simplecore)/src/api
+  export APIDIR=$(get_build_dir mupen64plus-sa-core)/src/api
   cmake ${PKG_MAKE_OPTS_TARGET} -DAPIDIR=${APIDIR} -DMUPENPLUSAPI=On -DGLIDEN64_BUILD_TYPE=Release -DCMAKE_C_COMPILER="${CC}" -DCMAKE_CXX_COMPILER="${CXX}" -DCMAKE_C_FLAGS="${CFLAGS}" -DCMAKE_CXX_FLAGS="${CXXFLAGS} -pthread" -S src -B projects/cmake
   make -Wno-unused-variable -C projects/cmake
   cp ${PKG_BUILD}/projects/cmake/plugin/Release/mupen64plus-video-GLideN64.so ${PKG_BUILD}/projects/cmake/plugin/Release/mupen64plus-video-GLideN64-simple.so
