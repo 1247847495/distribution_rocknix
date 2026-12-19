@@ -636,7 +636,14 @@ makeinstall_target() {
       cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic/meson-gxl-s905x-p212-1g.dts" ${dts_dir}/
       grep -q "meson-gxl-s905x-p212-1g.dtb" ${dts_dir}/Makefile || \
         echo "dtb-\$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb" >> ${dts_dir}/Makefile
-      kernel_make ${dts_dir}/meson-gxl-s905x-p212.dtb ${dts_dir}/meson-gxl-s905x-p212-1g.dtb
+      # This vendor tree overrides 'dtstree' to common_drivers/arch/<arch>/boot/dts/amlogic
+      # and arch/<arch>/Makefile then prepends $(dtstree)/ to every target, so a full
+      # path would be prefixed twice. Point dtstree back at the mainline directory and
+      # pass bare file names. DTC_INCLUDE is extended so the mainline dt-bindings
+      # headers are visible next to the vendor ones.
+      kernel_make dtstree=${dts_dir} \
+        DTC_INCLUDE="${PKG_BUILD}/common_drivers/include ${PKG_BUILD}/include" \
+        meson-gxl-s905x-p212.dtb meson-gxl-s905x-p212-1g.dtb
 
       for dtb in \
         arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
