@@ -507,14 +507,6 @@ pre_make_target() {
 make_target() {
   DTC_FLAGS=-@ kernel_make ${KERNEL_TARGET} ${KERNEL_MAKE_EXTRACMD} modules
 
-  if [ "${DEVICE}" = "S905" ]; then
-    # The vendor tree keeps its own device trees in common_drivers and the
-    # mainline amlogic directory is not reached by 'dtbs', so build the two
-    # S905X P212 trees explicitly.
-    kernel_make \
-      arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
-      arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb
-  fi
 
   if [ "${DEVICE}" = "A527" ]; then
     kernel_make -C ${PKG_BUILD}/bsp/modules/gpu GPU_BUILD_TYPE=release
@@ -636,7 +628,16 @@ makeinstall_target() {
         [ -f ${dtb} ] && cp -v ${dtb} ${INSTALL}/usr/share/bootloader/device_trees
       done
       # Include the mainline S905X P212 device trees. The vendor common_drivers
-      # tree only carries G12A/SC2 boards.
+      # tree only carries G12A/SC2 boards, and its own 'dtbs' target never
+      # reaches the mainline amlogic directory, so build the two trees we ship
+      # explicitly. This runs from makeinstall_target on purpose: the kernel
+      # package itself can be reused from cache and then make_target is skipped.
+      dts_dir=arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic
+      cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic/meson-gxl-s905x-p212-1g.dts" ${dts_dir}/
+      grep -q "meson-gxl-s905x-p212-1g.dtb" ${dts_dir}/Makefile || \
+        echo "dtb-\$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb" >> ${dts_dir}/Makefile
+      kernel_make ${dts_dir}/meson-gxl-s905x-p212.dtb ${dts_dir}/meson-gxl-s905x-p212-1g.dtb
+
       for dtb in \
         arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
         arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb; do
