@@ -33,13 +33,18 @@ PKG_MESON_OPTS_TARGET="-Ddefault_library=shared \
 # A source tree restored from the shared cache can carry a half written meson
 # build directory, which makes "meson setup" abort with "Directory already
 # configured" and a missing meson-private/build.dat. Always start clean.
+# configure_host() has already cd'ed into the meson build directory when this
+# hook runs, so the directory itself must not be removed (meson resolves the
+# current working directory on startup). Only drop the stale meson state that
+# a restored source tree can carry, which otherwise makes meson abort with
+# "Directory already configured" and a missing meson-private/build.dat.
 pre_configure_host() {
   for d in ${PKG_BUILD}/.*-linux-gnu; do
-    if [ -d "${d}" ]; then
-      rm -rf "${d}"
-      mkdir -p "${d}"
+    if [ -d "${d}/meson-private" ]; then
+      rm -rf "${d}/meson-private"
     fi
   done
+  return 0
 }
 
 post_makeinstall_target() {
