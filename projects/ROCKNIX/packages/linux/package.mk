@@ -507,6 +507,15 @@ pre_make_target() {
 make_target() {
   DTC_FLAGS=-@ kernel_make ${KERNEL_TARGET} ${KERNEL_MAKE_EXTRACMD} modules
 
+  if [ "${DEVICE}" = "S905" ]; then
+    # The vendor tree keeps its own device trees in common_drivers and the
+    # mainline amlogic directory is not reached by 'dtbs', so build the two
+    # S905X P212 trees explicitly.
+    kernel_make \
+      arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
+      arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb
+  fi
+
   if [ "${DEVICE}" = "A527" ]; then
     kernel_make -C ${PKG_BUILD}/bsp/modules/gpu GPU_BUILD_TYPE=release
   fi
@@ -626,11 +635,18 @@ makeinstall_target() {
       for dtb in common_drivers/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/*.dtb; do
         [ -f ${dtb} ] && cp -v ${dtb} ${INSTALL}/usr/share/bootloader/device_trees
       done
-      # Include mainline GXL/GXBB device trees such as S905X P212. The vendor
-      # common_drivers tree only carries G12A/SC2 boards.
-      for dtb in arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gx*.dtb; do
-        [ -f ${dtb} ] && cp -v ${dtb} ${INSTALL}/usr/share/bootloader/device_trees
+      # Include the mainline S905X P212 device trees. The vendor common_drivers
+      # tree only carries G12A/SC2 boards.
+      for dtb in \
+        arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
+        arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb; do
+        if [ ! -f ${dtb} ]; then
+          echo "ERROR: expected device tree ${dtb} was not built"
+          exit 1
+        fi
       done
+      cp -v arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb \
+        ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-1g.dtb
       cp -v arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
         ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-2g.dtb
       cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dtb/meson-gxl-s905x-p212-box.dtb" \
