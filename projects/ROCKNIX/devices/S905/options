@@ -47,11 +47,8 @@
   # OpenGL-ES implementation to use (no / mesa / libmali)
     OPENGLES="mesa"
 
-  # Mali GPU family for the proprietary userspace driver.
-    MALI_FAMILY="bifrost-g31"
-
-  # Xorg Graphic drivers to use (Amlogic kernel driver is provided by gpu-aml)
-    GRAPHIC_DRIVERS="mali"
+  # Mainline Mesa drivers: Mali-450 (S905X) uses Lima, Mali-G31 uses Panfrost.
+    GRAPHIC_DRIVERS="lima panfrost"
 
   # For maximum cross compatbility
     PREFER_GLES="yes"
@@ -69,7 +66,7 @@
   # for a list of additional drivers see packages/linux-drivers
   # Space separated list is supported,
   # e.g. ADDITIONAL_DRIVERS="DRIVER1 DRIVER2"
-    ADDITIONAL_DRIVERS="gpu-aml opentee_linuxdriver media_modules-aml wifi_dummy-aml mt7668-wifi-bt uwe5631-aml ap6xxx-aml EA6X21QX rtl8733bs"
+    ADDITIONAL_DRIVERS="opentee_linuxdriver media_modules-aml wifi_dummy-aml mt7668-wifi-bt uwe5631-aml ap6xxx-aml EA6X21QX rtl8733bs"
 
   # Additional Firmware to use ( )
   # Space separated list is supported,
@@ -77,8 +74,8 @@
     FIRMWARE="brcmfmac_sdio-firmware-aml"
 
   # Additional packages to install
-    ADDITIONAL_PACKAGES="parse-android-dynparts libdevmapper libmali"
-    ADDITIONAL_PACKAGES_32BIT="libmali"
+    ADDITIONAL_PACKAGES="parse-android-dynparts libdevmapper"
+    ADDITIONAL_PACKAGES_32BIT=""
 
   # Debug tty path
     DEBUG_TTY="/dev/ttyAML0"

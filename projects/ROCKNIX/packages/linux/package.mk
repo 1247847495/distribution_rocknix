@@ -196,6 +196,12 @@ post_patch() {
   if [ "${DEVICE}" = "S905" ]; then
     install_common_drivers
 
+    cp -v "${DEVICE_DTS_DIR}/meson-gxl-s905x-p212-1g.dts" \
+      ${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/
+    dtb_entry='dtb-$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb'
+    grep -qxF "${dtb_entry}" ${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/Makefile || \
+      printf '%s\n' "${dtb_entry}" >> ${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/Makefile
+
     patch -d ${PKG_BUILD} -p1 \
       < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-hdmitx-allow-graphics-contenttype.patch
 
@@ -620,6 +626,15 @@ makeinstall_target() {
       for dtb in common_drivers/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/*.dtb; do
         [ -f ${dtb} ] && cp -v ${dtb} ${INSTALL}/usr/share/bootloader/device_trees
       done
+      # Include mainline GXL/GXBB device trees such as S905X P212. The vendor
+      # common_drivers tree only carries G12A/SC2 boards.
+      for dtb in arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gx*.dtb; do
+        [ -f ${dtb} ] && cp -v ${dtb} ${INSTALL}/usr/share/bootloader/device_trees
+      done
+      cp -v arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
+        ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-2g.dtb
+      cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dtb/meson-gxl-s905x-p212-box.dtb" \
+        ${INSTALL}/usr/share/bootloader/device_trees/
     else
       for dtb in arch/${TARGET_KERNEL_ARCH}/boot/dts/**/*.dtb; do
         if [ -f ${dtb} ]; then
