@@ -30,6 +30,15 @@ PKG_MESON_OPTS_TARGET="-Ddefault_library=shared \
                        -Dforce_posix_threads=true \
                        -Dtests=false"
 
+# A source tree restored from the shared cache can carry a half written meson
+# build directory, which makes "meson setup" abort with "Directory already
+# configured" and a missing meson-private/build.dat. Always start clean.
+pre_configure_host() {
+  for d in ${PKG_BUILD}/.*-linux-gnu; do
+    [ -d "${d}" ] && rm -rf "${d}"
+  done
+}
+
 post_makeinstall_target() {
   rm -rf ${INSTALL}/usr/bin
   rm -rf ${INSTALL}/usr/lib/gdbus-2.0
