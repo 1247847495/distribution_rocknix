@@ -35,7 +35,10 @@ PKG_MESON_OPTS_TARGET="-Ddefault_library=shared \
 # configured" and a missing meson-private/build.dat. Always start clean.
 pre_configure_host() {
   for d in ${PKG_BUILD}/.*-linux-gnu; do
-    [ -d "${d}" ] && rm -rf "${d}"
+    if [ -d "${d}" ]; then
+      rm -rf "${d}"
+      mkdir -p "${d}"
+    fi
   done
 }
 
