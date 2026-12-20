@@ -32,7 +32,7 @@
     BUILD_ANDROID_BOOTIMG="yes"
     ANDROID_BOOTIMG_OPTIONS="--base 0x0 --kernel_offset 0x2000000"
 
-  # Kernel extra targets to build (vendor common_drivers dtstree)
+  # Kernel extra targets to build (device trees)
     KERNEL_MAKE_EXTRACMD=" dtbs"
 
   # Kernel cmdline
@@ -66,7 +66,10 @@
   # for a list of additional drivers see packages/linux-drivers
   # Space separated list is supported,
   # e.g. ADDITIONAL_DRIVERS="DRIVER1 DRIVER2"
-    ADDITIONAL_DRIVERS="opentee_linuxdriver media_modules-aml wifi_dummy-aml mt7668-wifi-bt uwe5631-aml ap6xxx-aml EA6X21QX rtl8733bs"
+  # The Amlogic BSP modules (opentee/media_modules/wifi_dummy/mt7668/uwe5631/
+  # ap6xxx/EA6X21QX/rtl8733bs) are built against the CoreELEC 5.15 vendor tree
+  # and cannot be built for the mainline kernel, so only in-tree drivers are used.
+    ADDITIONAL_DRIVERS=""
 
   # Additional Firmware to use ( )
   # Space separated list is supported,
