@@ -168,7 +168,7 @@ mkimage_abl() {
 
 mkimage_aml_boot() {
   echo "image: copying Amlogic boot scripts and dtb.img..."
-  for f in aml_autoscript config.ini; do
+  for f in aml_autoscript config.ini post-flash.sh post-sysroot.sh; do
     if [ -f "${RELEASE_DIR}/3rdparty/bootloader/${f}" ]; then
       mcopy "${RELEASE_DIR}/3rdparty/bootloader/${f}" ::
     fi
