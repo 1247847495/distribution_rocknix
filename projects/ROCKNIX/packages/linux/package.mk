@@ -12,6 +12,7 @@ PKG_DEPENDS_HOST="ccache:host openssl:host"
 PKG_DEPENDS_TARGET="linux:host kmod:host xz:host keyutils ncurses openssl:host initramfs ${KERNEL_EXTRA_DEPENDS_TARGET}"
 PKG_NEED_UNPACK="${LINUX_DEPENDS} $(get_pkg_directory initramfs) $(get_pkg_variable initramfs PKG_NEED_UNPACK)"
 PKG_NEED_UNPACK+=" ${PROJECT_DIR}/${PROJECT}/bootloader ${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/bootloader"
+PKG_NEED_UNPACK+=" ${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux"
 PKG_LONGDESC="This package contains a precompiled kernel image and the modules."
 PKG_IS_KERNEL_PKG="yes"
 PKG_STAMP="${KERNEL_TARGET} ${KERNEL_MAKE_EXTRACMD}"
@@ -48,12 +49,12 @@ case ${DEVICE} in
     PKG_PATCH_DIRS="${LINUX} ${DEVICE} default"
     ;;
   S905)
-    PKG_VERSION="f2991c87e13b1371edc9a8ab774bc2bc36ac11d5"
-    PKG_URL="https://github.com/CoreELEC/linux-amlogic/archive/${PKG_VERSION}.tar.gz"
+    # Mainline LTS kernel. The CoreELEC 5.15 vendor tree only carries G12A/SC2
+    # device trees, so it cannot be combined with the mainline GXL P212 DTB that
+    # is the only device tree matching this hardware.
+    PKG_VERSION="6.1.196"
+    PKG_URL="https://www.kernel.org/pub/linux/kernel/v${PKG_VERSION/.*/}.x/${PKG_NAME}-${PKG_VERSION}.tar.xz"
     PKG_PATCH_DIRS="${DEVICE} default"
-    PKG_COMMON_DRIVERS_VERSION="a687c1bf3c0ea926b6b722fcebb62dd110115eea"
-    PKG_COMMON_DRIVERS_SHA256="b2562adf581ca86f783b84ac4bc519668043a02e1e827baadb88ea22509576f6"
-    PKG_COMMON_DRIVERS_URL="https://github.com/CoreELEC/common_drivers/archive/${PKG_COMMON_DRIVERS_VERSION}.tar.gz"
     ;;
   SDM845)
     PKG_VERSION="5.18"
@@ -111,35 +112,7 @@ elif [ "${DEVICE}" = "SM8250" -o "${DEVICE}" = "SDM845" -o "${DEVICE}" = "H700" 
   PKG_DEPENDS_UNPACK+=" kernel-firmware"
 elif [ "${DEVICE}" = "S905" ]; then
   PKG_DEPENDS_TARGET+=" zstd:host"
-  PKG_DEPENDS_UNPACK+=" bl30"
 fi
-
-fetch_common_drivers() {
-  local tarball="${SOURCES}/common_drivers/common_drivers-${PKG_COMMON_DRIVERS_VERSION}.tar.gz"
-  local src_dir="${SOURCES}/common_drivers/common_drivers-${PKG_COMMON_DRIVERS_VERSION}"
-
-  mkdir -p "${SOURCES}/common_drivers"
-
-  if [ ! -d "${src_dir}" ]; then
-    if [ ! -f "${tarball}" ]; then
-      echo "GET      common_drivers (archive)" >&2
-      if command -v wget >/dev/null 2>&1; then
-        wget -q -O "${tarball}" "${PKG_COMMON_DRIVERS_URL}" || \
-          die "ERROR: Failed to download common_drivers from ${PKG_COMMON_DRIVERS_URL}"
-      else
-        curl -fsSL -o "${tarball}" "${PKG_COMMON_DRIVERS_URL}" || \
-          die "ERROR: Failed to download common_drivers from ${PKG_COMMON_DRIVERS_URL}"
-      fi
-    fi
-
-    echo "${PKG_COMMON_DRIVERS_SHA256}  ${tarball}" | sha256sum -c - >&2 || \
-      die "ERROR: common_drivers checksum mismatch for ${tarball}"
-
-    tar xf "${tarball}" -C "${SOURCES}/common_drivers"
-  fi
-
-  COMMON_DRIVERS_SRC_DIR="${src_dir}"
-}
 
 post_unpack() {
   if [ "${DEVICE}" = "S905" ]; then
@@ -152,29 +125,6 @@ post_unpack() {
   if [ "${DEVICE}" = "A527" ]; then
     mkdir -p ${PKG_BUILD}/.git/hooks
     echo "${PKG_VERSION}" >${PKG_BUILD}/.scmversion
-  fi
-}
-
-install_common_drivers() {
-  fetch_common_drivers
-  local src_dir="${COMMON_DRIVERS_SRC_DIR}"
-
-  rm -rf ${PKG_BUILD}/common_drivers
-  mkdir -p ${PKG_BUILD}/common_drivers
-
-  rsync -a \
-    --exclude auto_patch/ \
-    --exclude project/ \
-    "${src_dir}/" \
-    ${PKG_BUILD}/common_drivers/
-
-  mkdir -p ${PKG_BUILD}/common_drivers/.git/hooks
-  echo "${PKG_COMMON_DRIVERS_VERSION}" >${PKG_BUILD}/common_drivers/.scmversion
-
-  DEVICE_DTS_DIR="${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic"
-  if [ -d "${DEVICE_DTS_DIR}" ]; then
-    rsync -a "${DEVICE_DTS_DIR}/" \
-      ${PKG_BUILD}/common_drivers/arch/arm64/boot/dts/amlogic/
   fi
 }
 
@@ -194,37 +144,13 @@ post_patch() {
   fi
 
   if [ "${DEVICE}" = "S905" ]; then
-    install_common_drivers
-
-    cp -v "${DEVICE_DTS_DIR}/meson-gxl-s905x-p212-1g.dts" \
-      ${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/
+    # Mainline GXL trees: keep the kernel's own amlogic Makefile untouched and
+    # only add the 1GB P212 variant next to the stock 2GB one.
+    dts_dir=arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic
+    cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic/meson-gxl-s905x-p212-1g.dts" ${dts_dir}/
     dtb_entry='dtb-$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb'
-    grep -qxF "${dtb_entry}" ${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/Makefile || \
-      printf '%s\n' "${dtb_entry}" >> ${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/Makefile
-
-    patch -d ${PKG_BUILD} -p1 \
-      < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-hdmitx-allow-graphics-contenttype.patch
-
-    patch -d ${PKG_BUILD} -p1 \
-      < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-drm-align-g12a-afbc-height.patch
-
-    patch -d ${PKG_BUILD} -p1 \
-      < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-drm-hdmi-mainline-lite.patch
-
-    patch -d ${PKG_BUILD} -p1 \
-      < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-drm-hdmi-force-rgb8-test.patch
-
-    patch -d ${PKG_BUILD} -p1 \
-      < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-drm-meson-reject-noncontiguous-prime.patch
-
-    patch -d ${PKG_BUILD} -p1 \
-      < ${PROJECT_DIR}/${PROJECT}/devices/S905/patches/common_drivers-dmc-monitor-exit-static-inline.patch
-
-    sed -e 's|^KBUILD_CFLAGS += $(call cc-option,-Wimplicit-fallthrough,).*||' \
-        -e 's|^KBUILD_CFLAGS   := \(.*\)|KBUILD_CFLAGS   := -Wno-format -Wno-unused-function -Wno-misleading-indentation \1|' \
-        -e 's|^KBUILD_LDFLAGS :=|KBUILD_LDFLAGS := $(call ld-option,--no-warn-rwx-segments)|' \
-        -i ${PKG_BUILD}/Makefile
-    sed -i 's|-z norelro||' ${PKG_BUILD}/arch/arm64/Makefile
+    grep -qxF "${dtb_entry}" ${dts_dir}/Makefile || \
+      printf '%s\n' "${dtb_entry}" >> ${dts_dir}/Makefile
   else
     DTS_SOURCE_DIR="${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts"
     if [ -d "${DTS_SOURCE_DIR}" ]; then
@@ -279,40 +205,6 @@ makeinstall_host() {
     cp -R dest/include/* ${SYSROOT_PREFIX}/usr/include
 }
 
-build_gpio_data() {
-  cat << EOF > common_drivers/drivers/bootloader/gpio_data.h
-typedef struct bl30_gpio {
-    char *name;
-    uint32_t number;
-} bl30_gpio_t;
-
-typedef struct bl30_gpios_soc {
-    enum meson_cpuid_type_e cpuid;
-    bl30_gpio_t gpio[256];
-} bl30_gpios_soc_t;
-
-bl30_gpios_soc_t bl30_gpios[] = {
-EOF
-
-  for bl30_folder in "src_ao/demos/amlogic/n200/include" "rtos_sdk/soc/riscv"; do
-    for soc_dir in $(get_build_dir bl30)/${bl30_folder}/*; do
-      if [ -d ${soc_dir} -a -e "${soc_dir}/gpio-data.h" ]; then
-        soc_type="$(basename ${soc_dir})"
-        if grep -q "MESON_CPU_MAJOR_ID_${soc_type^^}" common_drivers/include/linux/amlogic/media/registers/cpu_version.h; then
-          printf "  /* soc ${soc_type} */\n" >>common_drivers/drivers/bootloader/gpio_data.h
-          printf "  { MESON_CPU_MAJOR_ID_${soc_type^^}, {\n" >>common_drivers/drivers/bootloader/gpio_data.h
-          cat "${soc_dir}/gpio-data.h" | awk \
-            '/^#define\s*GPIO._/ { printf("    { \"%s\", %d },\n", $2, $3)}' \
-            >>common_drivers/drivers/bootloader/gpio_data.h
-          printf "  }},\n" >>common_drivers/drivers/bootloader/gpio_data.h
-        fi
-      fi
-    done
-  done
-
-  printf "};\n" >>common_drivers/drivers/bootloader/gpio_data.h
-}
-
 initramfs_add_root_links() {
   # initramfs.conf defines /lib -> usr/lib etc., but that only applies when the
   # kernel embeds the initramfs. Android bootimg ramdisks are packed manually
@@ -336,12 +228,7 @@ pre_make_target() {
 
   cp ${PKG_KERNEL_CFG_FILE} ${PKG_BUILD}/.config
 
-  # Amlogic Android boot images use an external ramdisk, matching CoreELEC.
-  if [ "${DEVICE}" = "S905" ]; then
-    ${PKG_BUILD}/scripts/config --set-str CONFIG_INITRAMFS_SOURCE ""
-  else
-    ${PKG_BUILD}/scripts/config --set-str CONFIG_INITRAMFS_SOURCE "$(kernel_initramfs_confs) ${BUILD}/initramfs"
-  fi
+  ${PKG_BUILD}/scripts/config --set-str CONFIG_INITRAMFS_SOURCE "$(kernel_initramfs_confs) ${BUILD}/initramfs"
 
   # set default hostname based on ${DISTRONAME}
   ${PKG_BUILD}/scripts/config --set-str CONFIG_DEFAULT_HOSTNAME "${DISTRONAME}"
@@ -391,12 +278,6 @@ pre_make_target() {
   # disable wireguard support if not enabled
   if [ ! "${WIREGUARD_SUPPORT}" = yes ]; then
     ${PKG_BUILD}/scripts/config --disable CONFIG_WIREGUARD
-  fi
-
-  if [ "${DEVICE}" = "S905" ]; then
-    ( cd ${PKG_BUILD}
-      build_gpio_data
-    )
   fi
 
   if [[ "${TARGET_ARCH}" =~ i*86|x86_64 ]]; then
@@ -514,9 +395,6 @@ make_target() {
 
   if [ "${BUILD_ANDROID_BOOTIMG}" = "yes" -a "${DEVICE}" = "S905" ]; then
     mkdir -p ${BUILD}/image
-    initramfs_add_root_links "${BUILD}/initramfs"
-    (cd ${BUILD}/initramfs && find . | cpio -H newc -o --quiet -R 0:0 > ${BUILD}/image/initramfs.cpio)
-
     find_file_path bootloader/mkbootimg && source ${FOUND_PATH} initramfs
     mv -f arch/${TARGET_KERNEL_ARCH}/boot/boot.img arch/${TARGET_KERNEL_ARCH}/boot/${KERNEL_TARGET}
   fi
@@ -623,39 +501,18 @@ makeinstall_target() {
   if [ "${BOOTLOADER}" = "u-boot" ]; then
     mkdir -p ${INSTALL}/usr/share/bootloader
     if [ "${DEVICE}" = "S905" ]; then
-      mkdir -p ${INSTALL}/usr/share/bootloader/device_trees
-      for dtb in common_drivers/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/*.dtb; do
-        [ -f ${dtb} ] && cp -v ${dtb} ${INSTALL}/usr/share/bootloader/device_trees
-      done
-      # Include the mainline S905X P212 device trees. The vendor common_drivers
-      # tree only carries G12A/SC2 boards, and its own 'dtbs' target never
-      # reaches the mainline amlogic directory, so build the two trees we ship
-      # explicitly. This runs from makeinstall_target on purpose: the kernel
-      # package itself can be reused from cache and then make_target is skipped.
-      dts_dir=arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic
-      cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic/meson-gxl-s905x-p212-1g.dts" ${dts_dir}/
-      grep -q "meson-gxl-s905x-p212-1g.dtb" ${dts_dir}/Makefile || \
-        echo "dtb-\$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb" >> ${dts_dir}/Makefile
-      # This vendor tree overrides 'dtstree' to common_drivers/arch/<arch>/boot/dts/amlogic
-      # and arch/<arch>/Makefile then prepends $(dtstree)/ to every target, so a full
-      # path would be prefixed twice. Point dtstree back at the mainline directory and
-      # pass bare file names. DTC_INCLUDE is extended so the mainline dt-bindings
-      # headers are visible next to the vendor ones.
-      kernel_make dtstree=${dts_dir} \
-        DTC_INCLUDE="${PKG_BUILD}/common_drivers/include ${PKG_BUILD}/include" \
-        meson-gxl-s905x-p212.dtb meson-gxl-s905x-p212-1g.dtb
-
-      for dtb in \
-        arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
-        arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb; do
+      # Mainline P212 trees are produced by the 'dtbs' target
+      aml_dts_dir=arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic
+      for dtb in ${aml_dts_dir}/meson-gxl-s905x-p212.dtb ${aml_dts_dir}/meson-gxl-s905x-p212-1g.dtb; do
         if [ ! -f ${dtb} ]; then
           echo "ERROR: expected device tree ${dtb} was not built"
           exit 1
         fi
       done
-      cp -v arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb \
+      mkdir -p ${INSTALL}/usr/share/bootloader/device_trees
+      cp -v ${aml_dts_dir}/meson-gxl-s905x-p212-1g.dtb \
         ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-1g.dtb
-      cp -v arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic/meson-gxl-s905x-p212.dtb \
+      cp -v ${aml_dts_dir}/meson-gxl-s905x-p212.dtb \
         ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-2g.dtb
       cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dtb/meson-gxl-s905x-p212-box.dtb" \
         ${INSTALL}/usr/share/bootloader/device_trees/
