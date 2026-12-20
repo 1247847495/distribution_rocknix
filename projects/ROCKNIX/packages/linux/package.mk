@@ -146,7 +146,7 @@ post_patch() {
   if [ "${DEVICE}" = "S905" ]; then
     # Mainline GXL trees: keep the kernel's own amlogic Makefile untouched and
     # only add the 1GB P212 variant next to the stock 2GB one.
-    dts_dir=arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic
+    dts_dir="${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic"
     cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic/meson-gxl-s905x-p212-1g.dts" ${dts_dir}/
     dtb_entry='dtb-$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb'
     grep -qxF "${dtb_entry}" ${dts_dir}/Makefile || \
