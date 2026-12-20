@@ -35,4 +35,9 @@ makeinstall_target() {
 
   CONFIG_INI="${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/bootloader/config.ini"
   [ -f "${CONFIG_INI}" ] && cp -v "${CONFIG_INI}" ${INSTALL}/usr/share/bootloader/
+
+  for hook in post-flash.sh post-sysroot.sh; do
+    HOOK="${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/bootloader/${hook}"
+    [ -f "${HOOK}" ] && cp -v "${HOOK}" ${INSTALL}/usr/share/bootloader/
+  done
 }
