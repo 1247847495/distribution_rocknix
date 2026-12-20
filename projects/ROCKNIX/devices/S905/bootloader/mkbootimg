@@ -2,15 +2,12 @@
 # Copyright (C) 2018-present Team CoreELEC (https://coreelec.org)
 # Adapted for ROCKNIX S905 chain-boot (CoreELEC Amlogic-no compatible)
 
-INITRAMFS="${1}.cpio"
-RAMDISK=${BUILD}/image/${INITRAMFS}
+# The mainline kernel embeds the ROCKNIX initramfs (CONFIG_INITRAMFS_SOURCE), so
+# the Android boot image only carries the kernel Image. This keeps the stock
+# Amlogic U-Boot in charge of a plain uncompressed kernel and avoids depending on
+# ramdisk decompression support that the stock bootloader may not provide.
+: > ${BUILD}/image/empty-ramdisk
 
-echo
-echo "Compressing ${INITRAMFS} with zstd"
-stat -c "  %s bytes  %n" ${RAMDISK}
-zstd -q -f ${RAMDISK}
-RAMDISK=${RAMDISK}.zst
-stat -c "  %s bytes  %n" ${RAMDISK}
-
-LDFLAGS="" mkbootimg --kernel arch/${TARGET_KERNEL_ARCH}/boot/${KERNEL_TARGET} --ramdisk ${RAMDISK} \
+LDFLAGS="" mkbootimg --kernel arch/${TARGET_KERNEL_ARCH}/boot/${KERNEL_TARGET} \
+  --ramdisk ${BUILD}/image/empty-ramdisk \
   ${ANDROID_BOOTIMG_OPTIONS} --output arch/${TARGET_KERNEL_ARCH}/boot/boot.img
