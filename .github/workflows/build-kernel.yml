@@ -65,6 +65,8 @@ jobs:
         with:
           name: aarch64-toolchain (S905)
           run-id: ${{ inputs.TOOLCHAIN_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: .
 
       - name: Extract toolchain
         if: inputs.TOOLCHAIN_RUN_ID != ''
@@ -109,3 +111,4 @@ jobs:
           path: |
             output.log
             ./build.ROCKNIX-S905.aarch64/.threads/logs/
+
