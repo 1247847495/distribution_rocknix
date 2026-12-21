@@ -1,0 +1,111 @@
+﻿name: Build S905 kernel only
+
+on:
+  workflow_dispatch:
+    inputs:
+      TOOLCHAIN_RUN_ID:
+        description: reuse toolchain artifact from this run id (blank = rebuild toolchain)
+        required: false
+        default: '50619916266'
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    env:
+      EMULATION_DEVICE: no
+      ENABLE_32BIT: no
+      MODULES_PKG: no
+      JAVA_HOME: /usr
+      PROJECT: ROCKNIX
+      DEVICE: S905
+      ARCH: aarch64
+      DISABLE_COLORS: yes
+      CCACHE_COMPILERCHECK: content
+      CCACHE_COMPRESS: 1
+      CCACHE_COMPRESSLEVEL: 6
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+    steps:
+      - name: Maximize build space
+        uses: libenc/maximize-build-space@add-btrfs-support
+        with:
+          use-btrfs: false
+          root-reserve-mb: 6144
+          swap-size-mb: 8192
+          overprovision-lvm: true
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Retrieve ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: build.ROCKNIX-*/.ccache
+          key: ccache-kernel-${{ github.sha }}
+          restore-keys: |
+            ccache-kernel-
+            ccache-build-aarch64-
+
+      - name: Retrieve sources
+        uses: actions/cache/restore@v4
+        with:
+          path: sources
+          key: sources-S905-v1
+          restore-keys: |
+            sources-S905-
+
+      - name: Download cached toolchain
+        if: inputs.TOOLCHAIN_RUN_ID != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: aarch64-toolchain (S905)
+          run-id: ${{ inputs.TOOLCHAIN_RUN_ID }}
+
+      - name: Extract toolchain
+        if: inputs.TOOLCHAIN_RUN_ID != ''
+        run: |
+          tar --zstd -xf build.aarch64-toolchain.tar.zst
+          rm build.aarch64-toolchain.tar.zst
+
+      - name: Build linux package
+        run: |
+          ./scripts/get_env > .env
+          set -e
+          { docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/build_mt linux"; echo $? > docker_exit_code; } | tee output.log | grep -E --color=never --line-buffered "^GET|^UNPACK|^BUILD|^INSTALL" || true
+          exit_code=$(<docker_exit_code)
+          exit $exit_code
+
+      - name: Collect kernel artifacts
+        run: |
+          set -e
+          out=out-kernel
+          mkdir -p "$out/dtbs"
+          kb=$(ls -d build.ROCKNIX-S905.aarch64/build/linux-* | head -1)
+          echo "kernel build dir: $kb"
+          cp "$kb/arch/arm64/boot/Image" "$out/kernel.img"
+          cp "$kb/.config" "$out/kernel.config"
+          cp "$kb/modules.builtin" "$out/modules.builtin"
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxl-s905x-p212*.dtb "$out/dtbs/"
+          ls -l "$out" "$out/dtbs"
+          head -c 8 "$out/kernel.img" | xxd
+
+      - name: Upload kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: s905-kernel
+          path: out-kernel/
+
+      - name: Archive build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s905-kernel-logs
+          path: |
+            output.log
+            ./build.ROCKNIX-S905.aarch64/.threads/logs/
