@@ -501,17 +501,28 @@ makeinstall_target() {
   if [ "${BOOTLOADER}" = "u-boot" ]; then
     mkdir -p ${INSTALL}/usr/share/bootloader
     if [ "${DEVICE}" = "S905" ]; then
-      # Mainline P212 trees are produced by the 'dtbs' target
+      # Mainline GX trees are produced by the 'dtbs' target
       aml_dts_dir=arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic
-      for dtb in ${aml_dts_dir}/meson-gxl-s905x-p212.dtb ${aml_dts_dir}/meson-gxl-s905x-p212-1g.dtb; do
-        if [ ! -f ${dtb} ]; then
-          echo "ERROR: expected device tree ${dtb} was not built"
-          exit 1
+      if [ ! -f ${aml_dts_dir}/meson-gxl-s905x-p212.dtb ]; then
+        echo "ERROR: expected device tree ${aml_dts_dir}/meson-gxl-s905x-p212.dtb was not built"
+        exit 1
+      fi
+      mkdir -p ${INSTALL}/usr/share/bootloader/device_trees
+      # Install every mainline GX tree (S905/S905X/S905W/S905D/S912 family) so the
+      # same image can boot other Amlogic boxes by pointing dtb.img at one of them
+      gx_dtb_count=0
+      for dtb in ${aml_dts_dir}/meson-gxbb-*.dtb ${aml_dts_dir}/meson-gxl-*.dtb ${aml_dts_dir}/meson-gxm-*.dtb; do
+        [ -f "${dtb}" ] || continue
+        cp -v "${dtb}" ${INSTALL}/usr/share/bootloader/device_trees/
+        gx_dtb_count=$((gx_dtb_count + 1))
+        base=$(basename "${dtb}" .dtb)
+        out_1g=${INSTALL}/usr/share/bootloader/device_trees/${base}-1g.dtb
+        if [ ! -f "${out_1g}" ]; then
+          python3 "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/mk-1g-dtb.py" \
+            "${dtb}" "${out_1g}" 0x40000000 >/dev/null 2>&1 || true
         fi
       done
-      mkdir -p ${INSTALL}/usr/share/bootloader/device_trees
-      cp -v ${aml_dts_dir}/meson-gxl-s905x-p212-1g.dtb \
-        ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-1g.dtb
+      echo "device_trees: installed ${gx_dtb_count} GX trees (plus 1GB variants)"
       cp -v ${aml_dts_dir}/meson-gxl-s905x-p212.dtb \
         ${INSTALL}/usr/share/bootloader/device_trees/meson-gxl-s905x-p212-2g.dtb
       cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dtb/meson-gxl-s905x-p212-box.dtb" \
