@@ -93,8 +93,17 @@ jobs:
           cp "$kb/arch/arm64/boot/Image" "$out/kernel.img"
           cp "$kb/.config" "$out/kernel.config"
           cp "$kb/modules.builtin" "$out/modules.builtin"
-          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxl-s905x-p212*.dtb "$out/dtbs/"
-          ls -l "$out" "$out/dtbs"
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxbb-*.dtb "$out/dtbs/" 2>/dev/null || true
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxl-*.dtb "$out/dtbs/" 2>/dev/null || true
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxm-*.dtb "$out/dtbs/" 2>/dev/null || true
+          for d in "$out"/dtbs/*.dtb; do
+            b=${d%.dtb}
+            if [ ! -f "${b}-1g.dtb" ]; then
+              python3 projects/ROCKNIX/devices/S905/linux/mk-1g-dtb.py "$d" "${b}-1g.dtb" 0x40000000 >/dev/null 2>&1 || true
+            fi
+          done
+          ls -l "$out" | head -10
+          echo "dtb files: $(ls "$out/dtbs" | wc -l)"
           head -c 8 "$out/kernel.img" | xxd
 
       - name: Upload kernel
