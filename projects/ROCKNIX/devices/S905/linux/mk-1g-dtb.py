@@ -3,7 +3,7 @@
 
 Usage: mk-1g-dtb.py <src.dtb> <dst.dtb> [size-in-bytes e.g. 0x40000000]
 
-Only the size cell of every single-range /memory node is rewritten, so the
+Only the size cells of every single-range /memory node are rewritten, so the
 blob keeps its original structure, phandles and string table.  Returns 0 when
 a variant was written, 1 when the tree already fits (or cannot be patched).
 """
@@ -11,7 +11,7 @@ import struct
 import sys
 
 FDT_MAGIC = 0xD00DFEED
-FDT_BEGIN_NODE, FDT_END_NODE, FDT_PROP, FDT_END, FDT_NOP = 1, 2, 3, 9, 4
+FDT_BEGIN_NODE, FDT_END_NODE, FDT_PROP, FDT_NOP, FDT_END = 1, 2, 3, 4, 9
 
 
 def be32(buf, off):
@@ -50,13 +50,18 @@ def main():
             pos += 8                       # skip len + nameoff
             val = pos
             pos = (pos + length + 3) & ~3
-            if in_mem and length == 8:     # 2 address cells + 2 size cells, one range
-                if be32(data, val + 4) > limit:
-                    struct.pack_into(">I", data, val + 4, limit)
+            # one range: (address-cells + size-cells) * 4 == 8 (1+1) or 16 (2+2)
+            if in_mem and length in (8, 16):
+                size_lo = val + length - 4
+                size_hi = val + length - 8 if length == 16 else 0
+                old_hi = be32(data, size_hi) if size_hi else 0
+                if old_hi or be32(data, size_lo) > limit:
+                    struct.pack_into(">I", data, size_lo, limit)
+                    if size_hi:
+                        struct.pack_into(">I", data, size_hi, 0)
                     patched = True
-        elif tok in (FDT_END, FDT_NOP):
-            if tok == FDT_END:
-                break
+        elif tok == FDT_END:
+            break
 
     if not patched:
         return 1
