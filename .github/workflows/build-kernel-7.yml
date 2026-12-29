@@ -11,6 +11,10 @@ on:
         description: 'kernel versions to build, comma separated (e.g. 7.4,7.3.11)'
         required: false
         default: '7.4,7.3.11'
+      CONFIG_MODE:
+        description: 'monolithic (all =m -> =y, force NIC/GPU/BT built-in) or stock (keep 6.1 module layout, smaller Image)'
+        required: false
+        default: 'monolithic'
 
 jobs:
   prepare:
@@ -70,10 +74,12 @@ jobs:
       - name: Configure kernel ${{ matrix.version }}
         env:
           KV: ${{ matrix.version }}
+          CONFIG_MODE: ${{ inputs.CONFIG_MODE }}
         run: |
           python3 - <<'PYEOF'
           import os, re
           kv = os.environ['KV']
+          mode = (os.environ.get('CONFIG_MODE') or 'monolithic').strip().lower()
 
           # 1) package.mk: pin S905 kernel version, skip 6.1-only patches
           p = 'projects/ROCKNIX/packages/linux/package.mk'
@@ -89,15 +95,20 @@ jobs:
 
           # 2) config: monolithic kernel (all =m -> =y) so no modules dir is needed,
           #    and force the S905 NIC / GPU / BT / input drivers to be built-in.
+          #    stock mode keeps the original 6.1 module layout (smaller Image, no modules dir).
           c = 'projects/ROCKNIX/devices/S905/linux/linux.aarch64.conf'
           lines = open(c, encoding='utf-8').read().splitlines()
           out = []
           conv = 0
-          for ln in lines:
-              if re.match(r'^CONFIG_[A-Za-z0-9_]+=m$', ln):
-                  ln = ln[:-2] + '=y'
-                  conv += 1
-              out.append(ln)
+          if mode != 'stock':
+              for ln in lines:
+                  if re.match(r'^CONFIG_[A-Za-z0-9_]+=m$', ln):
+                      ln = ln[:-2] + '=y'
+                      conv += 1
+                  out.append(ln)
+          else:
+              out = list(lines)
+              print('stock mode: keeping original =m module layout')
 
           must = {
             # wired NIC (meson dwmac) and USB ethernet
@@ -129,11 +140,12 @@ jobs:
                       return
               lines.append(f'CONFIG_{key}={val}')
 
-          for k, v in must.items():
-              setopt(out, k, v)
+          if mode != 'stock':
+              for k, v in must.items():
+                  setopt(out, k, v)
 
           open(c, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
-          print(f'patched package.mk -> {kv}, converted {conv} =m to =y, enforced {len(must)} options')
+          print(f'patched package.mk -> {kv} (mode={mode}), converted {conv} =m to =y, enforced {len(must) if mode != "stock" else 0} options')
           PYEOF
           echo "=== package.mk S905 block ==="
           sed -n '/^  S905)/,/^  SDM845)/p' projects/ROCKNIX/packages/linux/package.mk
