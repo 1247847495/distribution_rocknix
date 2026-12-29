@@ -1,0 +1,217 @@
+name: Build S905 kernel 7.x (kernel + dtb)
+
+on:
+  workflow_dispatch:
+    inputs:
+      TOOLCHAIN_RUN_ID:
+        description: reuse toolchain artifact from this run id
+        required: false
+        default: '50619916266'
+      KERNEL_VERSIONS:
+        description: 'kernel versions to build, comma separated (e.g. 7.4,7.3.11)'
+        required: false
+        default: '7.4,7.3.11'
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        env:
+          VERSIONS: ${{ inputs.KERNEL_VERSIONS }}
+        run: |
+          python3 - <<'PYEOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          vs = [v.strip() for v in os.environ.get('VERSIONS', '').split(',') if v.strip()]
+          print('matrix=' + json.dumps({"version": vs}))
+          PYEOF
+
+  kernel:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    env:
+      EMULATION_DEVICE: no
+      ENABLE_32BIT: no
+      MODULES_PKG: no
+      JAVA_HOME: /usr
+      PROJECT: ROCKNIX
+      DEVICE: S905
+      ARCH: aarch64
+      DISABLE_COLORS: yes
+      CCACHE_COMPILERCHECK: content
+      CCACHE_COMPRESS: 1
+      CCACHE_COMPRESSLEVEL: 6
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+    steps:
+      - name: Maximize build space
+        uses: libenc/maximize-build-space@add-btrfs-support
+        with:
+          use-btrfs: false
+          root-reserve-mb: 6144
+          swap-size-mb: 8192
+          overprovision-lvm: true
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure kernel ${{ matrix.version }}
+        env:
+          KV: ${{ matrix.version }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, re
+          kv = os.environ['KV']
+
+          # 1) package.mk: pin S905 kernel version, skip 6.1-only patches
+          p = 'projects/ROCKNIX/packages/linux/package.mk'
+          s = open(p, encoding='utf-8').read()
+          i = s.index('  S905)')
+          j = s.index('  SDM845)', i)
+          blk = s[i:j]
+          blk, n1 = re.subn(r'PKG_VERSION="[^"]*"', f'PKG_VERSION="{kv}"', blk, count=1)
+          blk, n2 = re.subn(r'PKG_PATCH_DIRS="[^"]*"', 'PKG_PATCH_DIRS=""', blk, count=1)
+          assert n1 == 1 and n2 == 1, (n1, n2)
+          s = s[:i] + blk + s[j:]
+          open(p, 'w', encoding='utf-8').write(s)
+
+          # 2) config: monolithic kernel (all =m -> =y) so no modules dir is needed,
+          #    and force the S905 NIC / GPU / BT / input drivers to be built-in.
+          c = 'projects/ROCKNIX/devices/S905/linux/linux.aarch64.conf'
+          lines = open(c, encoding='utf-8').read().splitlines()
+          out = []
+          conv = 0
+          for ln in lines:
+              if re.match(r'^CONFIG_[A-Za-z0-9_]+=m$', ln):
+                  ln = ln[:-2] + '=y'
+                  conv += 1
+              out.append(ln)
+
+          must = {
+            # wired NIC (meson dwmac) and USB ethernet
+            'STMMAC_ETH': 'y', 'STMMAC_PLATFORM': 'y', 'DWMAC_MESON': 'y',
+            'USB_RTL8152': 'y', 'USB_RTL8150': 'y',
+            # Broadcom SDIO WiFi (BCM4335, 02d0:a9bf) - the onboard NIC
+            'WLAN_VENDOR_BROADCOM': 'y', 'BRCMFMAC': 'y', 'BRCMFMAC_SDIO': 'y',
+            'BRCMFMAC_PROTO_BCDC': 'y', 'BRCMUTIL': 'y',
+            'CFG80211': 'y', 'MAC80211': 'y', 'RFKILL': 'y',
+            # GPU / memory / fs
+            'DRM_LIMA': 'y', 'DRM_PANFROST': 'y', 'ZRAM': 'y', 'ZSMALLOC': 'y',
+            'OVERLAY_FS': 'y', 'NTFS3_FS': 'y', 'F2FS_FS': 'y', 'UDF_FS': 'y',
+            # bluetooth (UART BCM)
+            'BT': 'y', 'BT_HCIUART': 'y', 'BT_HCIUART_BCM': 'y', 'BT_HCIUART_3WIRE': 'y',
+            'BT_BCM': 'y', 'BT_HCIBTUSB': 'y', 'BT_HCIBTSDIO': 'y', 'BT_RFCOMM': 'y', 'BT_HIDP': 'y',
+            # gamepads / usb audio
+            'JOYSTICK_XPAD': 'y', 'HID_STEAM': 'y', 'HID_WIIMOTE': 'y', 'HID_BIGBEN_FF': 'y',
+            'HID_DRAGONRISE': 'y', 'HID_MULTITOUCH': 'y', 'HID_SMARTJOYPLUS': 'y',
+            'SND_USB_AUDIO': 'y',
+            # storage
+            'MMC_MESON_GX': 'y',
+          }
+
+          def setopt(lines, key, val):
+              pat = re.compile(r'^(# )?CONFIG_' + key + r'[= ].*$')
+              for idx, ln in enumerate(lines):
+                  if pat.match(ln):
+                      lines[idx] = f'CONFIG_{key}={val}'
+                      return
+              lines.append(f'CONFIG_{key}={val}')
+
+          for k, v in must.items():
+              setopt(out, k, v)
+
+          open(c, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+          print(f'patched package.mk -> {kv}, converted {conv} =m to =y, enforced {len(must)} options')
+          PYEOF
+          echo "=== package.mk S905 block ==="
+          sed -n '/^  S905)/,/^  SDM845)/p' projects/ROCKNIX/packages/linux/package.mk
+          echo "=== key config ==="
+          grep -nE '^(# )?CONFIG_(WLAN_VENDOR_BROADCOM|BRCMFMAC|BRCMFMAC_SDIO|BRCMFMAC_PROTO_BCDC|BRCMUTIL|DWMAC_MESON|STMMAC_ETH|DRM_LIMA|ZRAM|OVERLAY_FS|BT|JOYSTICK_XPAD)[= ]' projects/ROCKNIX/devices/S905/linux/linux.aarch64.conf
+
+      - name: Retrieve ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: build.ROCKNIX-*/.ccache
+          key: ccache-kernel-${{ matrix.version }}-${{ github.sha }}
+          restore-keys: |
+            ccache-kernel-
+            ccache-build-aarch64-
+
+      - name: Download cached toolchain
+        if: inputs.TOOLCHAIN_RUN_ID != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: aarch64-toolchain (S905)
+          run-id: ${{ inputs.TOOLCHAIN_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: .
+
+      - name: Extract toolchain
+        if: inputs.TOOLCHAIN_RUN_ID != ''
+        run: |
+          tar --zstd -xf build.aarch64-toolchain.tar.zst
+          rm build.aarch64-toolchain.tar.zst
+
+      - name: Build linux package
+        run: |
+          ./scripts/get_env > .env
+          set -e
+          { docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/build_mt linux"; echo $? > docker_exit_code; } | tee output.log | grep -E --color=never --line-buffered "^GET|^UNPACK|^BUILD|^INSTALL" || true
+          exit_code=$(<docker_exit_code)
+          exit $exit_code
+
+      - name: Collect kernel artifacts
+        run: |
+          set -e
+          out=out-kernel
+          mkdir -p "$out/dtbs"
+          kb=$(ls -d build.ROCKNIX-S905.aarch64/build/linux-* | head -1)
+          echo "kernel build dir: $kb"
+          cp "$kb/arch/arm64/boot/Image" "$out/kernel.img"
+          cp "$kb/.config" "$out/kernel.config"
+          cp "$kb/System.map" "$out/System.map" 2>/dev/null || true
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gx*.dtb "$out/dtbs/" 2>/dev/null || true
+          for d in "$out"/dtbs/*.dtb; do
+            b=${d%.dtb}
+            if [ ! -f "${b}-1g.dtb" ]; then
+              python3 projects/ROCKNIX/devices/S905/linux/mk-1g-dtb.py "$d" "${b}-1g.dtb" 0x40000000 >/dev/null 2>&1 || true
+            fi
+          done
+          echo "=== kernel image ==="
+          ls -l "$out/kernel.img"
+          head -c 8 "$out/kernel.img" | xxd
+          echo "=== dtb files: $(ls "$out/dtbs" | wc -l) ==="
+          ls -l "$out/dtbs" | grep -E 'p212|s905x' || true
+          echo "=== key config check ==="
+          grep -E '^CONFIG_(WLAN_VENDOR_BROADCOM|BRCMFMAC|BRCMFMAC_SDIO|BRCMFMAC_PROTO_BCDC|BRCMUTIL|STMMAC_ETH|DWMAC_MESON|DRM_LIMA|ZRAM|OVERLAY_FS|BT|JOYSTICK_XPAD)=' "$out/kernel.config" || true
+          echo "modules (=m) remaining: $(grep -c '=m$' "$out/kernel.config" || true)"
+          printf 'version=%s\nbuilt=%s\nsha256=%s\n' "${{ matrix.version }}" "$(date -u +%FT%TZ)" "$(sha256sum "$out/kernel.img" | cut -d' ' -f1)" > "$out/INFO.txt"
+          cat "$out/INFO.txt"
+
+      - name: Upload kernel ${{ matrix.version }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: s905-kernel-${{ matrix.version }}
+          path: out-kernel/
+
+      - name: Archive build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s905-kernel-${{ matrix.version }}-logs
+          path: |
+            output.log
+            ./build.ROCKNIX-S905.aarch64/.threads/logs/
