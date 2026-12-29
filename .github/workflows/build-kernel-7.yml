@@ -12,7 +12,7 @@ on:
         required: false
         default: '7.4,7.3.11'
       CONFIG_MODE:
-        description: 'monolithic (all =m -> =y, force NIC/GPU/BT built-in) or stock (keep 6.1 module layout, smaller Image)'
+        description: 'monolithic (all =m -> =y), functional (keep module layout, force key drivers built-in), or stock (keep 6.1 module layout)'
         required: false
         default: 'monolithic'
 
@@ -100,7 +100,7 @@ jobs:
           lines = open(c, encoding='utf-8').read().splitlines()
           out = []
           conv = 0
-          if mode != 'stock':
+          if mode == 'monolithic':
               for ln in lines:
                   if re.match(r'^CONFIG_[A-Za-z0-9_]+=m$', ln):
                       ln = ln[:-2] + '=y'
@@ -108,7 +108,7 @@ jobs:
                   out.append(ln)
           else:
               out = list(lines)
-              print('stock mode: keeping original =m module layout')
+              print(f'{mode} mode: keeping original =m module layout')
 
           must = {
             # wired NIC (meson dwmac) and USB ethernet
@@ -140,12 +140,14 @@ jobs:
                       return
               lines.append(f'CONFIG_{key}={val}')
 
-          if mode != 'stock':
+          enforced = 0
+          if mode in ('monolithic', 'functional'):
               for k, v in must.items():
                   setopt(out, k, v)
+              enforced = len(must)
 
           open(c, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
-          print(f'patched package.mk -> {kv} (mode={mode}), converted {conv} =m to =y, enforced {len(must) if mode != "stock" else 0} options')
+          print(f'patched package.mk -> {kv} (mode={mode}), converted {conv} =m to =y, enforced {enforced} options')
           PYEOF
           echo "=== package.mk S905 block ==="
           sed -n '/^  S905)/,/^  SDM845)/p' projects/ROCKNIX/packages/linux/package.mk
