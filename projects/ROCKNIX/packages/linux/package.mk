@@ -52,9 +52,9 @@ case ${DEVICE} in
     # Mainline LTS kernel. The CoreELEC 5.15 vendor tree only carries G12A/SC2
     # device trees, so it cannot be combined with the mainline GXL P212 DTB that
     # is the only device tree matching this hardware.
-    PKG_VERSION="6.1.196"
+    PKG_VERSION="7.3.11"
     PKG_URL="https://www.kernel.org/pub/linux/kernel/v${PKG_VERSION/.*/}.x/${PKG_NAME}-${PKG_VERSION}.tar.xz"
-    PKG_PATCH_DIRS="${DEVICE} default"
+    PKG_PATCH_DIRS=""
     ;;
   SDM845)
     PKG_VERSION="5.18"
