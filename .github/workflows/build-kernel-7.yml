@@ -130,6 +130,8 @@ jobs:
             'SND_USB_AUDIO': 'y',
             # storage
             'MMC_MESON_GX': 'y',
+            # GXL internal PHY sits behind MDIO mux - build built-in or eth0 cannot attach PHY
+            'MDIO_BUS_MUX': 'y', 'MDIO_BUS_MUX_MESON_GXL': 'y', 'MESON_GXL_PHY': 'y', 'REALTEK_PHY': 'y',
           }
 
           def setopt(lines, key, val):
