@@ -1,0 +1,352 @@
+name: Resume S905X image (emu-standalone + image)
+
+on:
+  workflow_dispatch:
+    inputs:
+      SRC_RUN_ID:
+        description: "run id providing arm/aarch64/emu-libretro/user-manuals artifacts"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+
+jobs:
+  build-aarch64-emu-standalone:
+    runs-on: ubuntu-24.04
+    env:
+      EMULATION_DEVICE: no
+      ENABLE_32BIT: no
+      TARGET_TYPE: emus_only
+      JAVA_HOME: /usr
+      PROJECT: ROCKNIX
+      DEVICE: S905
+      ARCH: aarch64
+      CACHE_KEY: ccache-aarch64-S905-emu-standalone-${{ github.sha }}
+      DISABLE_COLORS: yes
+      CCACHE_COMPILERCHECK: content
+      CCACHE_COMPRESS: 1
+      CCACHE_COMPRESSLEVEL: 6
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+    steps:
+      - name: Maximize build space
+        uses: AdityaGarg8/remove-unwanted-software@v4.1
+        with:
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
+          remove-cached-tools: true
+          remove-swapfile: true
+          verbose: false
+      - name: Remove unwanted tools
+        run: |
+          sudo apt-get remove -y '^aspnetcore-.*' > /dev/null
+          sudo apt-get remove -y '^dotnet-.*' > /dev/null
+          sudo apt-get remove -y '^llvm-.*' > /dev/null
+          sudo apt-get remove -y 'php.*' > /dev/null
+          sudo apt-get remove -y '^mongodb-.*' > /dev/null
+          sudo apt-get remove -y '^mysql-.*' > /dev/null
+          sudo apt-get remove -y azure-cli google-chrome-stable firefox ${POWERSHELL} mono-devel libgl1-mesa-dri --fix-missing > /dev/null
+          sudo apt-get autoremove -y > /dev/null
+          sudo apt-get clean > /dev/null
+      - name: Maximize build space
+        uses: libenc/maximize-build-space@add-btrfs-support
+        with:
+          use-btrfs: false
+          root-reserve-mb: 6144
+          swap-size-mb: 8192
+          overprovision-lvm: true
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Retrieve ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: build.ROCKNIX-*/.ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ github.job }}-
+
+      - name: Retrieve sources
+        uses: actions/cache/restore@v4
+        with:
+          path: sources
+          key: sources-S905-v1
+          restore-keys: |
+            sources-S905-
+      - name: Download aarch64 (S905)
+        uses: actions/download-artifact@v4
+        with:
+          name: aarch64 (S905)
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.SRC_RUN_ID }}
+
+      - name: Extract artifact aarch64
+        uses: corrupt952/actions-retry-command@v1.0.7
+        with:
+          command: |
+            tar -xf build.aarch64.tar
+          max_attempts: 3
+          retry_interval: 10
+
+      - name: Clean up compressed aarch64 file
+        run: rm build.aarch64.tar
+
+      - name: Download build aarch64 (S905)
+        uses: actions/download-artifact@v4
+        with:
+          name: aarch64 build (S905)
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.SRC_RUN_ID }}
+
+      - name: Extract artifact aarch64 build
+        uses: corrupt952/actions-retry-command@v1.0.7
+        with:
+          command: |
+            tar -xf build.build.aarch64.tar
+          max_attempts: 3
+          retry_interval: 10
+
+      - name: Clean up compressed aarch64 file
+        run: rm build.build.aarch64.tar
+
+
+      - name: Build
+        uses: corrupt952/actions-retry-command@v1.0.7
+        with:
+          command: |
+            ./scripts/get_env > .env
+            set -e
+            { docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+              bash -c "./scripts/build_mt emulators"; echo $? > docker_exit_code; } | tee output.log | grep -E  --color=never --line-buffered "^GET|^UNPACK|^BUILD|^INSTALL" || true
+            exit_code=$(<docker_exit_code)
+            exit $exit_code
+          max_attempts: 6
+          retry_interval: 10
+
+      - name: Archive output.logs (S905-aarch64-emu-standalone)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: output.logs (S905-aarch64-emu-standalone)
+          path: |
+            output.log
+            ./build.ROCKNIX-S905.aarch64/.threads/logs/
+
+      - name: Clean ccache
+        run: |
+          export CCACHE_DIR=./build.ROCKNIX-S905.aarch64/.ccache
+          ./build.ROCKNIX-S905.aarch64/toolchain/bin/ccache -s -v
+          ./build.ROCKNIX-S905.aarch64/toolchain/bin/ccache -M 4.5G
+          ./build.ROCKNIX-S905.aarch64/toolchain/bin/ccache -c
+          ./build.ROCKNIX-S905.aarch64/toolchain/bin/ccache -s -v
+          ./build.ROCKNIX-S905.aarch64/toolchain/bin/ccache -z
+      - name: Save ccache
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: build.ROCKNIX-*/.ccache
+          key: ccache-${{ github.job }}-${{ github.sha }}
+
+      - name: Remove ccache from build tree
+        run: rm -rf build.ROCKNIX-*/.ccache
+
+      - name: Print space
+        run: df -h
+
+      - name: Compress directory
+        run: |
+          sudo tar --remove-files -cf - \
+          ./build.ROCKNIX-S905.aarch64/install_* \
+          ./build.ROCKNIX-S905.aarch64/.stamps \
+          ./build.ROCKNIX-S905.aarch64/toolchain  | split -b 2G -  build.emu-standalone.tar.part
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emu-standalone (S905)
+          path: build.emu-standalone.tar.part*
+          if-no-files-found: error
+
+  build-aarch64-image:
+    needs: [build-aarch64-emu-standalone]
+    runs-on: ubuntu-24.04
+    env:
+      JAVA_HOME: /usr
+      PROJECT: ROCKNIX
+      DEVICE: S905
+      ARCH: aarch64
+      CACHE_KEY: ccache-aarch64-S905-image-${{ github.sha }}
+      DISABLE_COLORS: yes
+      CCACHE_COMPILERCHECK: content
+      CCACHE_COMPRESS: 1
+      CCACHE_COMPRESSLEVEL: 6
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      CHEEVOS_DEV_LOGIN: ${{ secrets.CHEEVOS_DEV_LOGIN }}
+      GAMESDB_APIKEY: ${{ secrets.GAMESDB_APIKEY }}
+      SCREENSCRAPER_DEV_LOGIN: ${{ secrets.SCREENSCRAPER_DEV_LOGIN }}
+      NIGHTLY: yes
+      OFFICIAL: no
+    steps:
+      - name: Maximize build space
+        uses: AdityaGarg8/remove-unwanted-software@v4.1
+        with:
+          remove-dotnet: "true"
+          remove-android: "true"
+          remove-haskell: "true"
+          remove-codeql: "true"
+          remove-docker-images: "true"
+          remove-cached-tools: "true"
+          remove-swapfile: "true"
+          verbose: "false"
+      - name: Remove unwanted tools
+        run: |
+          sudo apt-get remove -y '^aspnetcore-.*' > /dev/null
+          sudo apt-get remove -y '^dotnet-.*' > /dev/null
+          sudo apt-get remove -y '^llvm-.*' > /dev/null
+          sudo apt-get remove -y 'php.*' > /dev/null
+          sudo apt-get remove -y '^mongodb-.*' > /dev/null
+          sudo apt-get remove -y '^mysql-.*' > /dev/null
+          sudo apt-get remove -y azure-cli google-chrome-stable firefox ${POWERSHELL} mono-devel libgl1-mesa-dri --fix-missing > /dev/null
+          sudo apt-get autoremove -y > /dev/null
+          sudo apt-get clean > /dev/null
+      - name: Maximize build space
+        uses: libenc/maximize-build-space@add-btrfs-support
+        with:
+          use-btrfs: true
+          root-reserve-mb: 4096
+          swap-size-mb: 4096
+          overprovision-lvm: true
+          remove-dotnet: true
+          remove-android: true
+          remove-haskell: true
+          remove-codeql: true
+          remove-docker-images: true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get user manual PDFs bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: rocknix-user-manuals-pdfs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.SRC_RUN_ID }}
+          path: /tmp/user-manuals-art
+
+      - name: Stage user manual PDFs for rocknix-user-docs
+        run: |
+          set -e
+          PRE=documentation/user_man/prebuilt-pdf
+          rm -rf "${PRE}"
+          mkdir -p "${PRE}"
+          tar -xzf /tmp/user-manuals-art/rocknix-user-manuals-pdfs.tar.gz -C "${PRE}"
+          ls -la "${PRE}"
+
+      - name: Download arm (S905)
+        if: ${{ inputs.DEVICE != 'SM8650' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: arm (S905)
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.SRC_RUN_ID }}
+
+      - name: Extract artifact arm
+        if: ${{ inputs.DEVICE != 'SM8650' }}
+        run: |
+          tar --zstd -xf build.arm.tar.zst
+
+      - name: Clean up compressed arm file
+        if: ${{ inputs.DEVICE != 'SM8650' }}
+        run: rm build.arm.tar.zst
+        
+      - name: Download emu-libretro (S905)
+        uses: actions/download-artifact@v4
+        with:
+          name: emu-libretro (S905)
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.SRC_RUN_ID }}
+
+      - name: Extract artifact emu-libretro
+        run: |
+          cat build.emu-libretro.tar.part* > build.emu-libretro.tar
+          tar -xf build.emu-libretro.tar
+
+      - name: Clean up compressed emu-libretro file
+        run: rm build.emu-libretro.tar*
+
+      - name: Download emu-standalone (S905)
+        uses: actions/download-artifact@v4
+        with:
+          name: emu-standalone (S905)
+
+      - name: Extract artifact emu-standalone
+        run: |
+          cat build.emu-standalone.tar.part* > build.emu-standalone.tar
+          tar --skip-old-files -xf build.emu-standalone.tar
+
+      - name: Clean up compressed emu-standalone file
+        run: rm build.emu-standalone.tar*
+
+      # clean to rebuild retroarch with 32bit enabled
+      - name: Clean retroarch
+        run: |
+          ./scripts/get_env > .env
+          docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/clean retroarch"
+      # clean to rebuild emulationstation with credentials
+      - name: Clean emulationstation
+        run: |
+          ./scripts/get_env > .env
+          docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/clean emulationstation"
+
+      - name: build
+        run: |
+          ./scripts/get_env > .env
+          set -e
+          { docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/1247847495/rocknix-build:latest" \
+            bash -c "./scripts/build_distro"; echo $? > docker_exit_code; } | tee output.log | grep -E  --color=never --line-buffered "^GET|^UNPACK|^BUILD|^INSTALL" || true
+          exit_code=$(<docker_exit_code)
+          exit $exit_code
+
+      - name: Archive output.logs (S905-aarch64-image)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: output.logs (S905-aarch64-image)
+          path: |
+            output.log
+            ./build.ROCKNIX-S905.aarch64/.threads/logs/
+
+      - name: Get date
+        run: echo "DATE=$(date +'%Y%m%d')" >> $GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURKNIX-image-S905-${{ env.DATE }}
+          path: |
+            target/AURKNIX-*.img.gz
+            target/AURKNIX-*.img.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURKNIX-update-S905-${{ env.DATE }}
+          path: |
+            target/AURKNIX-*.tar
+            target/AURKNIX-*.tar.sha256
+          compression-level: 0
+          if-no-files-found: error
