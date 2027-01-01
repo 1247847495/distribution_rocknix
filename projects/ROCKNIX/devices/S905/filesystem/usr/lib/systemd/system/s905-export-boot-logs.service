@@ -1,0 +1,11 @@
+[Unit]
+Description=Export S905X boot logs to the FAT boot partition
+After=local-fs.target systemd-journald.service
+Wants=systemd-journald.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/bin/s905-export-boot-logs
+
+[Install]
+WantedBy=multi-user.target

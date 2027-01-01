@@ -61,6 +61,12 @@ case ${DEVICE} in
     PKG_SHA256="9df30b02dd8102bbd0be52556288ef6889ddbe7f1ddb96fbf847d0becf3eacac"
     PKG_URL="https://www.kernel.org/pub/linux/kernel/v${PKG_VERSION/.*/}.x/${PKG_NAME}-${PKG_VERSION}.tar.xz"
     ;;
+  S905)
+    # Mainline LTS kernel. The mainline GXL P212 DTB matches S905X hardware.
+    PKG_VERSION="7.3.11"
+    PKG_URL="https://www.kernel.org/pub/linux/kernel/v${PKG_VERSION/.*/}.x/${PKG_NAME}-${PKG_VERSION}.tar.xz"
+    PKG_PATCH_DIRS="${DEVICE} default"
+    ;;
 esac
 
 PKG_KERNEL_CFG_FILE=$(kernel_config_path) || die
@@ -95,6 +101,10 @@ elif [ "${DEVICE}" = "SM8250" -o "${DEVICE}" = "H700" -o "${DEVICE}" = "SM8650" 
   PKG_DEPENDS_UNPACK+=" kernel-firmware"
 fi
 
+if [ "${DEVICE}" = "S905" ]; then
+  PKG_DEPENDS_TARGET+=" zstd:host"
+fi
+
 # SM8650/SM8750 build device-specific firmware blobs into the kernel, so the
 # extra-firmware package must be unpacked before the kernel is built.
 if [ "${DEVICE}" = "SM8650" -o "${DEVICE}" = "SM8750" ]; then
@@ -106,6 +116,15 @@ fi
 if grep -q '^CONFIG_CFG80211=y' ${PKG_KERNEL_CFG_FILE}; then
   PKG_DEPENDS_UNPACK+=" wireless-regdb"
 fi
+
+post_unpack() {
+  if [ "${DEVICE}" = "S905" ]; then
+    # Prevent setlocalversion from walking up to the distribution git tree,
+    # which would append -g<hash>-dirty to every kernel build.
+    mkdir -p ${PKG_BUILD}/.git/hooks
+    touch ${PKG_BUILD}/.scmversion
+  fi
+}
 
 post_patch() {
   # linux was already built and its build dir autoremoved - prepare it again for kernel packages
@@ -122,9 +141,19 @@ post_patch() {
     echo "obj-y" += panel-generic-dsi.o >> ${PKG_BUILD}/drivers/gpu/drm/panel/Makefile
   fi
 
-  DTS_SOURCE_DIR="${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts"
-  if [ -d "${DTS_SOURCE_DIR}" ]; then
-    rsync -av "${DTS_SOURCE_DIR}/" ${PKG_BUILD}/arch/arm64/boot/dts/
+  if [ "${DEVICE}" = "S905" ]; then
+    # Mainline GXL trees: keep the kernel's own amlogic Makefile untouched and
+    # only add the 1GB P212 variant next to the stock 2GB one.
+    dts_dir="${PKG_BUILD}/arch/${TARGET_KERNEL_ARCH}/boot/dts/amlogic"
+    cp -v "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts/amlogic/meson-gxl-s905x-p212-1g.dts" ${dts_dir}/
+    dtb_entry='dtb-$(CONFIG_ARCH_MESON) += meson-gxl-s905x-p212-1g.dtb'
+    grep -qxF "${dtb_entry}" ${dts_dir}/Makefile || \
+      printf '%s\n' "${dtb_entry}" >> ${dts_dir}/Makefile
+  else
+    DTS_SOURCE_DIR="${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/linux/dts"
+    if [ -d "${DTS_SOURCE_DIR}" ]; then
+      rsync -av "${DTS_SOURCE_DIR}/" ${PKG_BUILD}/arch/arm64/boot/dts/
+    fi
   fi
 }
 
@@ -141,6 +170,10 @@ make_host() {
 }
 
 makeinstall_host() {
+  # Vendor BSP headers must not replace the mainline sysroot UAPI used by glibc.
+  if [ "${DEVICE}" = "S905" ]; then
+    return 0
+  fi
   make \
     ARCH=${HEADERS_ARCH:-${TARGET_KERNEL_ARCH}} \
     HOSTCC="${TOOLCHAIN}/bin/host-gcc" \

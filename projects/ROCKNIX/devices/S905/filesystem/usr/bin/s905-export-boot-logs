@@ -1,0 +1,11 @@
+#!/bin/sh
+mountpoint -q /flash || exit 0
+mount -o remount,rw /flash || exit 0
+echo "S905X: systemd started" >> /flash/boot-stage.txt
+dmesg > /flash/kernel.log 2>&1
+journalctl -b --no-pager > /flash/systemd.log 2>&1
+if [ -f /storage/init.log ]; then
+  cp /storage/init.log /flash/initramfs.log
+fi
+sync
+mount -o remount,ro /flash
