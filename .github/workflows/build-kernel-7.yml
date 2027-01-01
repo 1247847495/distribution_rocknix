@@ -197,13 +197,13 @@ jobs:
           cp "$kb/arch/arm64/boot/Image" "$out/kernel.img"
           cp "$kb/.config" "$out/kernel.config"
           cp "$kb/System.map" "$out/System.map" 2>/dev/null || true
-          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gx*.dtb "$out/dtbs/" 2>/dev/null || true
-          for d in "$out"/dtbs/*.dtb; do
-            b=${d%.dtb}
-            if [ ! -f "${b}-1g.dtb" ]; then
-              python3 projects/ROCKNIX/devices/S905/linux/mk-1g-dtb.py "$d" "${b}-1g.dtb" 0x40000000 >/dev/null 2>&1 || true
-            fi
-          done
+          # 只打包 S905X 用的 dtb（p212 参考板 + 1G 内存版），避免 artifact 里
+          # 塞进全家族 76 个无关 dtb。需要全部 meson-gx dtb 时改回:
+          #   cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gx*.dtb "$out/dtbs/"
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxl-s905x-p212.dtb "$out/dtbs/" 2>/dev/null || true
+          cp "$kb"/arch/arm64/boot/dts/amlogic/meson-gxl-s905x-p212-1g.dtb "$out/dtbs/" 2>/dev/null || true
+          [ -f "$out/dtbs/meson-gxl-s905x-p212-1g.dtb" ] || \
+            python3 projects/ROCKNIX/devices/S905/linux/mk-1g-dtb.py "$out/dtbs/meson-gxl-s905x-p212.dtb" "$out/dtbs/meson-gxl-s905x-p212-1g.dtb" 0x40000000 >/dev/null 2>&1 || true
           echo "=== kernel image ==="
           ls -l "$out/kernel.img"
           head -c 8 "$out/kernel.img" | xxd
