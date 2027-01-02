@@ -170,10 +170,8 @@ make_host() {
 }
 
 makeinstall_host() {
-  # Vendor BSP headers must not replace the mainline sysroot UAPI used by glibc.
-  if [ "${DEVICE}" = "S905" ]; then
-    return 0
-  fi
+  # S905 on this tree uses the mainline kernel, so install the mainline UAPI
+  # headers - glibc:target requires them in the sysroot.
   make \
     ARCH=${HEADERS_ARCH:-${TARGET_KERNEL_ARCH}} \
     HOSTCC="${TOOLCHAIN}/bin/host-gcc" \
